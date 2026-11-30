@@ -1,0 +1,24 @@
+// Central settings for the whole app.
+import 'dotenv/config';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+export const config = {
+  root,
+  docsDir: path.join(root, 'docs'),          // put your QA documents here
+  indexFile: path.join(root, 'data', 'index.json'), // the "vector database" (a JSON file)
+
+  // Embedding model: runs locally on your PC, free, no API key needed.
+  // It turns text into a list of 384 numbers that capture its meaning.
+  embeddingModel: 'Xenova/all-MiniLM-L6-v2',
+
+  // Chunking: documents are split into small overlapping pieces.
+  chunkSize: 800,     // characters per chunk
+  chunkOverlap: 150,  // characters shared between neighbouring chunks
+
+  claudeModel: process.env.CLAUDE_MODEL || 'claude-opus-5-5',
+  topK: Number(process.env.TOP_K || 5),
+  port: Number(process.env.PORT || 3000),
+};

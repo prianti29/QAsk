@@ -1,0 +1,32 @@
+Test Scenario ID,Reference,Test Scenario Description,Priority,Planned Number of Test Cases
+TS_001,FRS,Validate the working of the registered account Functionality,P0,27
+TS_002,FRS,Validate the working of Login functionality,P0,23
+TS_003,FRS,Validate the working Logout functionality,P0,11
+TS_004,FRS,Validate the working Forgot password functionality,P2,25
+TS_005,FRS,Validate the working of search functionality,P1,22
+TS_006,FRS,Validate the working of product compare functionality,P4,24
+TS_007,FRS,validate the product display page functionality for the different types of products,P1,37
+TS_008,FRS,Validate the working of 'Add to Cart' functionality,P1,9
+TS_009,FRS,Validate the working of 'Wish List' functionality,P4,21
+TS_010,FRS,Validate the working of 'Shopping cart' functionality,P1,33
+TS_011,FRS,Validate the working of Home Page functionality,P2,10
+TS_012,FRS,Validate the working of checkout functionality,P1,20
+TS_013,FRS,Validate the My Account functionalitu,P2,9
+TS_014,FRS,Validate the working of the My Account > Account information fuctionality,P3,13
+TS_015,FRS,Validate the working of the My Account > 'Address Book' functionality,P3,21
+TS_016,FRS,Validate the working of the My Account > Account Password fuctionality,P3,13
+TS_017,FRS,Validate the working of the My Order > 'Order History' Functionality,P3,12
+TS_018,FRS,Validate the working of the My Order > 'Order information' Functionality,P3,8
+TS_019,FRS,Validate the working of the My Order > 'Downloads' Functionality,P3,13
+TS_020,FRS,Validate the working of the My Order > 'Product Returns' Functionality,P3,11
+TS_021,FRS,Validate the working of the My Order > 'Reward Points' Functionality,P3,10
+TS_022,FRS,Validate the working of the My Order > 'Return Request' Functionality,P3,17
+TS_023,FRS,Validate the working of the My Order > 'Your Transaction' Functionality,P3,11
+TS_024,FRS,Validate the working of the My Order > 'Recurring Payments' Functionality,P3,9
+TS_025,FRS,Validate the working of 'Affilate' functionality,P4,29
+TS_026,FRS,Validate the working of 'Newsletter' functionality,P4,13
+TS_027,FRS,Validate the working of 'Git Certificate page' functionality,P4,11
+TS_028,FRS,Validate the working of 'Contact Us' functionality,P4,13
+TS_029,FRS,Validate the working of 'Special Offers' page functionality,P4,16
+TS_030,FRS,"Validate the working of 'Header' options, 'Menu' options and 'Footer' options",P4,22
+TS_031,FRS,Validate The complete Application functionality for different currencies,P2,3

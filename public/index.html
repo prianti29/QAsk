@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>TestDocs GPT</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>TestDocs GPT</h1>
+    <p>Ask questions about your test plans, requirements and bug reports.</p>
+  </header>
+
+  <main>
+    <div id="chat"></div>
+
+    <div class="examples">
+      <button>Which test cases check invalid login credentials?</button>
+      <button>What happens after 5 failed login attempts?</button>
+      <button>What warning messages show when registering with empty fields?</button>
+      <button>Which P0 and P1 scenarios have no detailed test cases yet?</button>
+    </div>
+
+    <form id="ask-form">
+      <input id="question" placeholder="Ask about your QA docs..." autocomplete="off" required />
+      <label class="toggle"><input type="checkbox" id="search-only" /> Search only (no AI)</label>
+      <button type="submit">Ask</button>
+    </form>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
