@@ -19,7 +19,7 @@ export const config = {
   chunkSize: 800,     // characters per chunk
   chunkOverlap: 150,  // characters shared between neighbouring chunks
 
-  claudeModel: process.env.CLAUDE_MODEL || 'claude-opus-5-5',
+  claudeModel: process.env.CLAUDE_MODEL || 'claude-Haiku-5-5',
   topK: Number(process.env.TOP_K || 3),  // how many chunks to retrieve from the vector database
   port: Number(process.env.PORT || 3000),
 };

@@ -1,0 +1,10 @@
+[
+  "What are the steps to log into the OpenCart app with valid credentials?",
+  "What warning message should appear when the login form is submitted with no credentials?",
+  "Which test case covers logging in with a valid email and an invalid password?",
+  "How many test cases are planned for the Register Functionality scenario TS_001?",
+  "What should happen if a user closes the browser without logging out and reopens the app?",
+  "Is the Logout option visible under the 'My Account' menu before a user logs in?",
+  "Which test cases check the placeholder text on the Login page's email and password fields?",
+  "Has the OpenCart test case document been approved yet, and who created it?"
+]
