@@ -6,6 +6,7 @@ import { loadDocuments } from './loaders.js';
 import { chunkText } from './chunker.js';
 import { embed } from './embeddings.js';
 import { saveIndex } from './vector-store.js';
+import { generateExamples } from './examples.js';
 
 console.log('1) Loading documents from', config.docsDir);
 const docs = await loadDocuments(config.docsDir);
@@ -37,4 +38,14 @@ for (let i = 0; i < chunks.length; i += BATCH) {
 
 await saveIndex(chunks);
 console.log(`\n\n4) Saved index to ${config.indexFile}`);
-console.log('Done! Now try: npm run search "login lockout"  or  npm start');
+
+// Optional: needs ANTHROPIC_API_KEY. The index above is already saved either way.
+console.log('\n5) Writing example questions for the web UI...');
+try {
+  const questions = await generateExamples(chunks);
+  console.log(`  Saved ${questions.length} questions to ${config.examplesFile}`);
+} catch (err) {
+  console.log(`  Skipped (${err.message}). The web UI will show its default examples.`);
+}
+
+console.log('\nDone! Now try: npm run search "login lockout"  or  npm start');
