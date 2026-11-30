@@ -9,6 +9,7 @@ export const config = {
   root,
   docsDir: path.join(root, 'docs'),          // put your QA documents here
   indexFile: path.join(root, 'data', 'index.json'), // the "vector database" (a JSON file)
+  examplesFile: path.join(root, 'data', 'examples.json'), // example questions shown in the web UI
 
   // Embedding model: runs locally on your PC, free, no API key needed.
   // It turns text into a list of 384 numbers that capture its meaning.
@@ -19,6 +20,6 @@ export const config = {
   chunkOverlap: 150,  // characters shared between neighbouring chunks
 
   claudeModel: process.env.CLAUDE_MODEL || 'claude-opus-5-5',
-  topK: Number(process.env.TOP_K || 5),
+  topK: Number(process.env.TOP_K || 3),  // how many chunks to retrieve from the vector database
   port: Number(process.env.PORT || 3000),
 };

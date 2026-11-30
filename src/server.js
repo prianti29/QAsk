@@ -4,10 +4,16 @@ import path from 'node:path';
 import { config } from './config.js';
 import { ask } from './rag.js';
 import { search } from './vector-store.js';
+import { loadExamples } from './examples.js';
 
 const app = express();
 app.use(express.json());
 app.use(express.static(path.join(config.root, 'public')));
+
+// Example questions for the buttons under the chat (written during ingest)
+app.get('/api/examples', async (req, res) => {
+  res.json(await loadExamples());
+});
 
 // Retrieval only (no API key needed)
 app.post('/api/search', async (req, res) => {

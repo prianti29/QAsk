@@ -3,9 +3,46 @@ const form = document.getElementById('ask-form');
 const input = document.getElementById('question');
 const searchOnly = document.getElementById('search-only');
 
-document.querySelectorAll('.examples button').forEach((b) =>
-  b.addEventListener('click', () => { input.value = b.textContent; form.requestSubmit(); })
-);
+const examplesBox = document.getElementById('examples');
+const EXAMPLES_SHOWN = 4;
+
+// Show a random few of the example questions as buttons
+function renderExamples(list) {
+  const picked = [...list].sort(() => Math.random() - 0.5).slice(0, EXAMPLES_SHOWN);
+  examplesBox.replaceChildren(...picked.map((q) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = q;
+    return b;
+  }));
+}
+
+// One listener on the container, so it works for buttons added at any time
+examplesBox.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  input.value = b.textContent;
+  form.requestSubmit();
+});
+
+// Used if the server can't send examples (e.g. it is an older version without /api/examples)
+const FALLBACK_EXAMPLES = [
+  'Which test cases check invalid login credentials?',
+  'What happens after 5 failed login attempts?',
+  'What warning messages show when registering with empty fields?',
+  'Which P0 and P1 scenarios have no detailed test cases yet?',
+];
+
+fetch('/api/examples')
+  .then((r) => {
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  })
+  .then((list) => renderExamples(Array.isArray(list) && list.length ? list : FALLBACK_EXAMPLES))
+  .catch((err) => {
+    console.warn('Could not load example questions, using defaults:', err.message);
+    renderExamples(FALLBACK_EXAMPLES);
+  });
 
 function addMessage(cls, text = '') {
   const div = document.createElement('div');

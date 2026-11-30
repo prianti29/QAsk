@@ -69,7 +69,10 @@ npm start
 | `npm run ingest` | Index everything in `docs/` | No |
 | `npm run search "question"` | Show only the retrieved chunks and scores | No |
 | `npm run ask "question"` | Full answer from Claude in the terminal | Yes |
+| `npm run examples` | Rewrite the example question buttons from the current index | Yes |
 | `npm start` | Web chat at http://localhost:3000 | Yes (search-only mode works without) |
+
+The example question buttons in the web UI come from `data/examples.json`. Claude writes it at the end of `npm run ingest`, so the buttons match whatever is in `docs/`. Without an API key, ingest skips this step and the UI shows built-in defaults.
 
 **Tip:** start with `npm run search`. It lets you watch the "R" in RAG on its own. If the right chunk isn't in the top 5, Claude can't answer well. That is the #1 thing to debug in any RAG app.
 
