@@ -1,7 +1,10 @@
 // Run with: npm run search "your question"
 // Shows ONLY the retrieval step (no Claude call, no API key needed).
-// Great for learning: see which chunks the vector search picks and their scores.
+// Great for learning: see which chunks the search picks and why.
+//   similarity = meaning match (cosine, 0–1)   keyword = word match (BM25, 0 = no shared words)
+// Compare modes:  $env:SEARCH_MODE="vector"; npm run search "..."
 import { search } from './vector-store.js';
+import { config } from './config.js';
 
 const question = process.argv.slice(2).join(' ');
 if (!question) {
@@ -10,8 +13,8 @@ if (!question) {
 }
 
 const results = await search(question);
-console.log(`\nTop ${results.length} chunks for: "${question}"\n`);
+console.log(`\nTop ${results.length} chunks (${config.searchMode} search) for: "${question}"\n`);
 for (const r of results) {
-  console.log(`[${r.id}]  score=${r.score.toFixed(3)}`);
+  console.log(`[${r.id}]  similarity=${r.similarity.toFixed(3)}  keyword=${r.keyword.toFixed(2)}`);
   console.log('  ' + r.text.slice(0, 200).replace(/\s+/g, ' ') + '...\n');
 }

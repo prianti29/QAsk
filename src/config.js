@@ -19,7 +19,10 @@ export const config = {
   chunkSize: 800,     // characters per chunk
   chunkOverlap: 150,  // characters shared between neighbouring chunks
 
-  claudeModel: process.env.CLAUDE_MODEL || 'claude-Haiku-5-5',
+  claudeModel: process.env.CLAUDE_MODEL || 'claude-haiku-5-5',
   topK: Number(process.env.TOP_K || 3),  // how many chunks to retrieve from the vector database
+  // How chunks are found: 'hybrid' (meaning + keywords, best), 'vector' (meaning only),
+  // or 'keyword' (BM25 words only). Try each with `npm run eval` to compare.
+  searchMode: process.env.SEARCH_MODE || 'hybrid',
   port: Number(process.env.PORT || 3000),
 };

@@ -9,6 +9,8 @@ if (!question) {
 }
 
 console.log(`\nQ: ${question}\n`);
-const { sources } = await ask(question, (t) => process.stdout.write(t));
-console.log('\n\nSources searched:');
-for (const s of sources) console.log(`  - ${s.id} (score ${s.score})`);
+const { sources, listOf } = await ask(question, (t) => process.stdout.write(t));
+console.log('\n\nSources sent to Claude' + (listOf ? ` (all ${listOf.sent} rows of ${listOf.source})` : '') + ':');
+for (const s of sources) {
+  console.log(`  - ${s.id}` + (s.similarity == null ? '' : ` (meaning ${s.similarity}, keywords ${s.keyword})`));
+}

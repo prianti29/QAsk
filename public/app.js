@@ -53,14 +53,42 @@ function addMessage(cls, text = '') {
   return div;
 }
 
-function renderSources(parent, sources) {
+// Earlier turns, sent with each question so follow-ups ("i want all of them") work.
+const history = [];
+
+// Render Claude's Markdown (tables, lists, bold) as HTML. DOMPurify strips anything
+// unsafe, because the text comes from an AI and from your documents.
+function renderMarkdown(el, text) {
+  if (window.marked && window.DOMPurify) {
+    el.innerHTML = DOMPurify.sanitize(marked.parse(text));
+    // Citations like [TC_LF_001](opencart-login.csv#TC_LF_001) are not real pages:
+    // turn non-web links into plain text so a click doesn't leave the chat.
+    el.querySelectorAll('a').forEach((a) => {
+      if (/^https?:\/\//i.test(a.getAttribute('href') || '')) {
+        a.target = '_blank';
+        a.rel = 'noopener';
+      } else {
+        a.replaceWith(document.createTextNode(a.textContent));
+      }
+    });
+  } else {
+    el.textContent = text; // libraries failed to load: show plain text
+  }
+}
+
+function renderSources(parent, sources, info = {}) {
   const box = document.createElement('div');
   box.className = 'sources';
-  box.textContent = 'Retrieved chunks:';
+  const notes = [];
+  if (info.searchQuery && info.searchQuery !== info.question) notes.push(`Searched for: "${info.searchQuery}"`);
+  if (info.listOf) notes.push(`Sent all ${info.listOf.sent} of ${info.listOf.total} rows of ${info.listOf.source}`);
+  box.textContent = (notes.length ? notes.join(' · ') + ' — ' : '') + `Retrieved chunks (${sources.length}):`;
   for (const s of sources) {
     const d = document.createElement('details');
     const sum = document.createElement('summary');
-    sum.textContent = `${s.id}  (similarity ${s.score.toFixed ? s.score.toFixed(3) : s.score})`;
+    sum.textContent = s.similarity == null
+      ? `${s.id}  (full list)`
+      : `${s.id}  (meaning ${Number(s.similarity).toFixed(3)} · keywords ${Number(s.keyword).toFixed(2)})`;
     const pre = document.createElement('pre');
     pre.textContent = s.text;
     d.append(sum, pre);
@@ -92,12 +120,15 @@ form.addEventListener('submit', async (e) => {
 
     const res = await fetch('/api/ask', {
       method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question }),
+      body: JSON.stringify({ question, history }),
     });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
-    const answer = document.createElement('span');
+    let answerText = '';
+    let failed = false;
+    bot.classList.add('markdown');
+    const answer = document.createElement('div');
     bot.appendChild(answer);
 
     while (true) {
@@ -109,11 +140,21 @@ form.addEventListener('submit', async (e) => {
       for (const line of lines) {
         if (!line) continue;
         const evt = JSON.parse(line);
-        if (evt.type === 'text') answer.textContent += evt.text;
-        if (evt.type === 'sources') renderSources(bot, evt.sources);
-        if (evt.type === 'error') { answer.classList.add('error'); answer.textContent += 'Error: ' + evt.error; }
+        if (evt.type === 'text') { answerText += evt.text; renderMarkdown(answer, answerText); }
+        if (evt.type === 'sources') renderSources(bot, evt.sources, { ...evt, question });
+        if (evt.type === 'error') {
+          failed = true;
+          const err = document.createElement('div');
+          err.className = 'error';
+          err.textContent = 'Error: ' + evt.error;
+          bot.appendChild(err);
+        }
       }
       bot.scrollIntoView({ block: 'end' });
+    }
+    if (!failed && answerText) {
+      history.push({ question, answer: answerText });
+      if (history.length > 3) history.shift();
     }
   } catch (err) {
     bot.classList.add('error');

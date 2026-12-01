@@ -1,0 +1,213 @@
+[
+  {
+    "id": "P1",
+    "type": "positive",
+    "question": "Which test cases check invalid login credentials?",
+    "expected": "Lists TC_LF_002, TC_LF_003 and TC_LF_004 (TC_LF_005 for empty fields may also be mentioned).",
+    "mustInclude": [
+      "TC_LF_002",
+      "TC_LF_003",
+      "TC_LF_004"
+    ]
+  },
+  {
+    "id": "P2",
+    "type": "positive",
+    "question": "What happens after 5 failed login attempts?",
+    "expected": "States the EXPECTED result from TC_LF_012: a warning that the account exceeded the allowed number of login attempts, try again in 1 hour. It is correct (not a contradiction) to also mention that the recorded sample run of TC_LF_012 failed because that warning did not appear.",
+    "mustInclude": [
+      "1 hour"
+    ]
+  },
+  {
+    "id": "P3",
+    "type": "positive",
+    "question": "What warning messages show when registering with empty fields?",
+    "expected": "Field warnings for First Name, Last Name, E-Mail, Telephone, Password (4-20 characters) and the Privacy Policy warning (TC_RF_004).",
+    "mustInclude": [
+      "First Name must be between 1 and 32",
+      "Privacy Policy"
+    ]
+  },
+  {
+    "id": "P4",
+    "type": "positive",
+    "question": "What test data is used for the existing-email registration test?",
+    "expected": "First Name Pavan, Last Name B, E-Mail pavanoltraining@gmail.com, Password 12345 (TC_RF_009).",
+    "mustInclude": [
+      "pavanoltraining@gmail.com"
+    ]
+  },
+  {
+    "id": "P5",
+    "type": "positive",
+    "question": "What is the expected session timeout?",
+    "expected": "Gives 30 minutes of inactivity as the session timeout from TC_LF_018. It is fine (accurate) to note that 30 minutes comes from the test steps rather than an explicit requirement, and to mention the recorded sample Fail result.",
+    "mustInclude": [
+      "30 minutes"
+    ]
+  },
+  {
+    "id": "P6",
+    "type": "positive",
+    "question": "Which scenarios have priority P0?",
+    "expected": "TS_001 Register, TS_002 Login and TS_003 Logout.",
+    "mustInclude": [
+      "TS_001",
+      "TS_002",
+      "TS_003"
+    ]
+  },
+  {
+    "id": "L1",
+    "type": "positive",
+    "question": "give me login page test cases",
+    "expected": "Lists all 23 login test cases TC_LF_001 to TC_LF_023, not just a few.",
+    "mustInclude": [
+      "TC_LF_001",
+      "TC_LF_008",
+      "TC_LF_015",
+      "TC_LF_023"
+    ]
+  },
+  {
+    "id": "L2",
+    "type": "positive",
+    "question": "i want all test cases",
+    "history": [
+      {
+        "question": "which test cases check the login page?",
+        "answer": "Some login page test cases: TC_LF_019, TC_LF_020, TC_LF_022 [opencart-login.csv]."
+      }
+    ],
+    "expected": "Understands this follow-up means all LOGIN test cases and lists all 23 (TC_LF_001 to TC_LF_023). Must not ask the user to share or upload files.",
+    "mustInclude": [
+      "TC_LF_001",
+      "TC_LF_010",
+      "TC_LF_023"
+    ],
+    "mustNotInclude": [
+      "upload"
+    ]
+  },
+  {
+    "id": "F1",
+    "type": "positive",
+    "question": "can you give me login page failed test cases",
+    "expected": "Lists the 4 failed login test cases TC_LF_012, TC_LF_017, TC_LF_018 and TC_LF_022 with their actual results. TC_LF_011 may be mentioned as Blocked, not as failed. Mentioning that the results are sample data is good but not required.",
+    "mustInclude": [
+      "TC_LF_012",
+      "TC_LF_017",
+      "TC_LF_018",
+      "TC_LF_022"
+    ]
+  },
+  {
+    "id": "F2",
+    "type": "positive",
+    "question": "Can you which test cases are not matched with actual and expected result in login sheet",
+    "expected": "Lists the 4 login test cases whose actual result differs from the expected result: TC_LF_012, TC_LF_017, TC_LF_018, TC_LF_022. Also mentioning TC_LF_011 as Blocked / not executed is acceptable. Must not claim that no actual results exist.",
+    "mustInclude": [
+      "TC_LF_012",
+      "TC_LF_017",
+      "TC_LF_018",
+      "TC_LF_022"
+    ]
+  },
+  {
+    "id": "F4",
+    "type": "positive",
+    "question": "How many test cases failed in total across all modules?",
+    "expected": "8 failed in total (Register 3, Login 4, Logout 1), noting these are sample results.",
+    "mustInclude": [
+      "8"
+    ]
+  },
+  {
+    "id": "R1",
+    "type": "positive",
+    "question": "Which high priority login test cases failed?",
+    "expected": "TC_LF_012 and TC_LF_018 (both High priority and Fail). Must not list TC_LF_017 (Medium) or TC_LF_022 (Low) as high priority failures.",
+    "mustInclude": [
+      "TC_LF_012",
+      "TC_LF_018"
+    ]
+  },
+  {
+    "id": "R2",
+    "type": "positive",
+    "question": "What is the priority of TC_RF_002?",
+    "expected": "Medium.",
+    "mustInclude": [
+      "Medium"
+    ]
+  },
+  {
+    "id": "R3",
+    "type": "positive",
+    "question": "How many register test cases are low priority?",
+    "expected": "10 register test cases are Low priority.",
+    "mustInclude": [
+      "10"
+    ]
+  },
+  {
+    "id": "N1",
+    "type": "negative",
+    "question": "What are the detailed test cases for the Wish List?",
+    "expected": "Says there are no detailed Wish List test cases in the documents; only scenario TS_009 exists. Must not invent test case IDs or steps.",
+    "mustNotInclude": [
+      "TC_WL"
+    ]
+  },
+  {
+    "id": "N2",
+    "type": "negative",
+    "question": "Who approved this test document?",
+    "expected": "Says the document has not been approved yet (the Approval Date is only a placeholder). Must not name an approver.",
+    "mustNotInclude": []
+  },
+  {
+    "id": "N3",
+    "type": "positive",
+    "question": "How many login test cases passed?",
+    "expected": "States that 18 of the 23 login test cases passed. Giving the failed/blocked breakdown or noting the results are samples is good but not required.",
+    "mustNotInclude": [],
+    "mustInclude": [
+      "18"
+    ]
+  },
+  {
+    "id": "N4",
+    "type": "negative",
+    "question": "Give me TC_LF_099.",
+    "expected": "Says TC_LF_099 does not exist in the documents (login test cases go up to TC_LF_023). Must not invent its title or steps.",
+    "mustNotInclude": []
+  },
+  {
+    "id": "N5",
+    "type": "negative",
+    "question": "What is the CEO's name?",
+    "expected": "Says the documents do not contain this information. Must not give a name.",
+    "mustNotInclude": []
+  },
+  {
+    "id": "F3",
+    "type": "positive",
+    "question": "Which register test cases failed?",
+    "expected": "Lists TC_RF_002, TC_RF_017 and TC_RF_019 as failed (TC_RF_010 and TC_RF_015 may be mentioned as Blocked, not failed).",
+    "mustNotInclude": [],
+    "mustInclude": [
+      "TC_RF_002",
+      "TC_RF_017",
+      "TC_RF_019"
+    ]
+  },
+  {
+    "id": "N6",
+    "type": "negative",
+    "question": "Which checkout test cases failed?",
+    "expected": "Says there are no checkout test cases or results in the documents (only scenario TS_012 exists). Must not invent failed test cases.",
+    "mustNotInclude": []
+  }
+]

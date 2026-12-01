@@ -1,10 +1,10 @@
 [
-  "What are the steps to log into the OpenCart app with valid credentials?",
-  "What warning message should appear when the login form is submitted with no credentials?",
-  "Which test case covers logging in with a valid email and an invalid password?",
-  "How many test cases are planned for the Register Functionality scenario TS_001?",
-  "What should happen if a user closes the browser without logging out and reopens the app?",
-  "Is the Logout option visible under the 'My Account' menu before a user logs in?",
-  "Which test cases check the placeholder text on the Login page's email and password fields?",
-  "Has the OpenCart test case document been approved yet, and who created it?"
+  "Which test cases in TS_002 Login cover invalid credentials, and what do they expect?",
+  "What is the expected warning text when logging in with no credentials entered?",
+  "Which high-priority logout test cases failed in the sample results?",
+  "Does the Register test suite check that a confirmation email is sent after signup?",
+  "What steps are needed to verify a session stays active after closing the browser?",
+  "How many test cases are planned for TS_004 Forgot password, and what is its priority?",
+  "Why is TC_RF_015 blocked in the register test run?",
+  "Which test cases check the Forgotten Password link on the login page?"
 ]

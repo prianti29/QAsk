@@ -21,8 +21,8 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
  1. LOAD     read files as text                5. EMBED the question
  2. CHUNK    split text into pieces;                  │
              one chunk per CSV row             6. SEARCH: find the TOP_K
- 3. EMBED    text → 384 numbers (meaning)         chunks with the closest
- 4. STORE    save in data/index.json  ───────►    meaning (default 3)
+ 3. EMBED    text → 384 numbers (meaning)         best chunks (default 3),
+ 4. STORE    save in data/index.json  ───────►    by meaning + keywords
                                                       │
  + EXAMPLES  Claude writes example             7. GENERATE: send chunks +
              questions for the web UI             question to Claude →
@@ -35,8 +35,9 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | `src/loaders.js` | 1. Load .md / .txt / .pdf as text; .csv as one record per row |
 | `src/chunker.js` | 2. Split long text into overlapping chunks |
 | `src/embeddings.js` | 3. Embed (local model, free) + cosine similarity |
-| `src/vector-store.js` | 4. Store + 6. Search |
-| `src/rag.js` | 7. Prompt Claude and stream the answer |
+| `src/vector-store.js` | 4. Store + 6. Hybrid search (merges meaning + keyword results) |
+| `src/keyword-search.js` | BM25 keyword scoring, used by the hybrid search |
+| `src/rag.js` | 7. Rewrite follow-ups, pick chunks (list mode), prompt Claude and stream the answer |
 | `src/examples.js` | Claude writes example questions from the docs → `data/examples.json` |
 | `src/ingest.js` | Runs steps 1–4, then the example questions |
 | `src/search-cli.js`, `src/ask-cli.js`, `src/examples-cli.js` | Terminal commands |
@@ -63,7 +64,7 @@ Copy-Item .env.example .env
 ```
 Then edit `.env` and set `ANTHROPIC_API_KEY=...`. `.env` is git-ignored. Never commit it or put a real key in `.env.example`.
 
-**3. Build the index** (run again whenever you change `docs/`):
+**3. Build the index** (run again whenever you change `docs/`; a running server picks up the new index automatically, no restart needed):
 ```powershell
 npm run ingest
 ```
@@ -82,11 +83,14 @@ npm start
 | `npm run ask "question"` | Full answer from Claude in the terminal | Yes |
 | `npm run examples` | Rewrite the example question buttons from the current index | Yes |
 | `npm start` | Web chat at http://localhost:3000 | Yes (the "Search only" box works without) |
+| `npm run eval` | Run the automated test suite and write `eval/report.md` | Yes |
 
 **Tip:** start with `npm run search`. It lets you watch the "R" in RAG on its own. If the right chunk isn't in the top results, Claude can't answer well. That is the #1 thing to debug in any RAG app.
 
 ## The web UI
-- **Ask box:** the answer streams in as Claude writes it. Expand **Retrieved chunks** below it to see exactly what Claude read.
+- **Ask box:** the answer streams in as Claude writes it, with tables and lists rendered from Markdown. Expand **Retrieved chunks** below it to see exactly what Claude read.
+- **Follow-up questions:** the chat remembers your last 3 questions and answers. A follow-up like *"i want all test cases"* after a login question is first rewritten by Claude into a standalone question (*"all test cases for the login page"*) and that is what gets searched. The rewritten question is shown above the chunks. Reloading the page starts a fresh conversation.
+- **"List all" questions:** normally only the top `TOP_K` chunks are sent, but questions containing *all, every, list, give me, show me, how many*, result words like *failed, passed, blocked, not matched, differ, compare*, or priority words like *priority, high, medium, low*, switch to **list mode**. The app picks the table file(s) the question is about (by name first, e.g. *"login"* → `opencart-login.csv`, otherwise by search results), sends **every row** of it (up to 60), and adds the best matches from other documents such as the overview. So *"give me login page test cases"* returns all 23, not 3. List-mode answers use `medium` effort instead of `low`, because filtering and counting many rows needs more care.
 - **Search only (no AI):** shows the retrieved chunks without calling Claude. It's free and needs no API key.
 - **Example question buttons:** 4 are picked at random from `data/examples.json`, which Claude writes from your docs during `npm run ingest` (or `npm run examples`), so the buttons match whatever is in `docs/`. If that file is missing, for example because ingest ran without a key, built-in defaults are shown.
 
@@ -99,6 +103,7 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `ANTHROPIC_API_KEY` | `.env` | — | Your Claude API key |
 | `CLAUDE_MODEL` | `.env` | `claude-haiku-5-5` | Model that writes answers and example questions |
 | `TOP_K` | `.env` | `3` (`.env.example` sets 5) | How many chunks are sent to Claude per question |
+| `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
 | `PORT` | `.env` | `3000` | Web server port |
 | `chunkSize` / `chunkOverlap` | `src/config.js` | 800 / 150 characters | How free-text documents are split (CSV rows are never split) |
 | `embeddingModel` | `src/config.js` | `Xenova/all-MiniLM-L6-v2` | Local embedding model |
@@ -119,7 +124,19 @@ They were imported from the Google Sheet **"OpenCart_Test Cases"** (one file per
 
 That's 95 chunks in total. **Each CSV row becomes one chunk**, cited by its first column (for example `opencart-login.csv#TC_LF_012`), so a test case is never cut in half or mixed with another. The CSV reader handles cells with commas, quotes and line breaks, the same format Google Sheets and Excel export.
 
-> **Note:** in the original Login tab, the data is shifted one column right of the headers ("Test Steps" holds a copy of the pre-requisites, and so on). The CSV here was corrected during import. Fix the sheet itself too.
+> **Sample results:** the Google Sheet and the CSVs have **Actual Result / Result / Comments** filled with *sample* results, each marked "SAMPLE result - not from a real test run":
+>
+> | Tab | Pass | Fail | Blocked |
+> |---|---|---|---|
+> | Register | 22 | 3 (TC_RF_002, 017, 019) | 2 (TC_RF_010, 015) |
+> | Login | 18 | 4 (TC_LF_012, 017, 018, 022) | 1 (TC_LF_011) |
+> | Logout | 10 | 1 (TC_LG_007) | 0 |
+>
+> They exist so you can try questions like *"give me login page failed test cases"*. Replace them with real results after running the tests. (The Login tab's one-column shift has also been fixed in the sheet.)
+>
+> **Priority:** every test case also has a **High / Medium / Low** priority in the sheet and the CSVs: 26 High, 17 Medium, 18 Low. (Separate from the scenario priority P0–P4.) These are suggested values; adjust them in the sheet and re-import.
+
+In list mode the app also **counts the Result and Priority columns in code** and gives Claude an exact summary (for example `Result Fail: 4 (TC_LF_012, …)` and `Result Fail + Priority High: 2 (TC_LF_012, TC_LF_018)`). Without it, Claude sometimes miscounted when scanning 23 rows by eye: a good example of letting code do exact work and the LLM do the explaining.
 
 ### Updating after the sheet changes
 1. In Google Sheets, open a tab and go to **File → Download → Comma-separated values (.csv)**.
@@ -167,6 +184,38 @@ The old ShopEasy sample docs are kept in `samples/shopeasy/`. Copy them into `do
 
 ## Test it like a QA engineer 🧪
 
+### Automated test suite (`npm run eval`)
+`eval/questions.json` holds positive questions (the answer is in the docs) and negative ones (it isn't, so the bot must say so and not make anything up). For each question, `src/eval.js`:
+1. asks the app, using the same code as the web UI
+2. runs a **rule check**: `mustInclude` texts must appear and `mustNotInclude` texts must not
+3. runs a **judge check**: Claude compares the answer with the `expected` description (an "LLM-as-judge")
+
+A test passes only when both checks pass. The full answers and retrieved chunks are written to `eval/report.md`. The command exits with an error code when a test fails, so it can run in CI. Add your own cases to `questions.json`.
+
+**Results**
+
+| Search mode | Passed | Notes |
+|---|---|---|
+| `vector` (meaning only) | 8/11 | 3 retrieval misses; the bot never invented an answer |
+| `hybrid` (meaning + keywords) | **11/11** | All 3 misses fixed |
+| `hybrid` + list mode + follow-ups | **13/13** (3 runs in a row) | Adds L1 *"give me login page test cases"* and L2 *"i want all test cases"* as a follow-up |
+| + sample results in all tabs + exact result counts | **18/18** (3 runs in a row) | Adds failed-case questions for Login, Register and all modules (F1–F4), and N6 *"which checkout test cases failed?"* (must say none exist) |
+
+The 3 questions that vector-only search failed:
+- **P1** (invalid login test cases): TC_LF_003 wasn't in the top 5 chunks, so it was left out of the list.
+- **P6** ("Which scenarios have priority P0?"): meaning-based search can't match an exact value like `P0`.
+- **N2** ("Who approved this test document?"): the overview chunk with the Approval Date wasn't retrieved.
+
+LLM answers vary a little from run to run, so run the suite a few times before trusting a single result.
+
+### How hybrid search works
+1. **Vector search** ranks chunks by *meaning*, so "user blocked after wrong passwords" finds "exceeded allowed number of login attempts".
+2. **Keyword search (BM25)** ranks chunks by *matching words*, weighting rare words more. So `P0`, `TC_LF_003` and "approved" count for a lot, while common words like "test" count for little. Only strong keyword matches (at least half the best score) are kept.
+3. **Reciprocal Rank Fusion** merges the two lists: each chunk gets `1 / (60 + rank)` points from each list it appears in. Chunks found by both rise to the top.
+
+To see it, run `npm run search "Give me TC_LF_018"`: the meaning score is only 0.16, but the keyword match puts it first. Compare modes with `$env:SEARCH_MODE="vector"; npm run search "..."`.
+
+### Manual checks
 This is an AI system, so test it the way you would test any product:
 
 1. **Retrieval accuracy:** for 10 questions, write down which chunk *should* come back. Run `npm run search` and count how often it's in the top results (this is called "recall@K").
@@ -187,6 +236,8 @@ When an answer is wrong, use **Search only** with the same question:
 |---|---|---|
 | `chunkSize` 800 → 300 or 1500 | `src/config.js` | Smaller chunks = more precise but less context (affects .md/.txt/.pdf only) |
 | `TOP_K` 3 → 1 or 10 | `.env` | Too few misses answers; too many adds noise and cost |
+| `SEARCH_MODE` hybrid / vector / keyword | `.env` | Run `npm run eval` for each and compare pass rates |
+| `KEYWORD_MIN_SHARE` 0.5 → 0 or 0.8 | `src/vector-store.js` | How strict keyword matches must be to count |
 | Edit the system prompt | `src/rag.js` | Answer style, citation format, strictness |
 | `CLAUDE_MODEL=claude-sonnet-5-5` or `claude-opus-5-5` | `.env` | Better reasoning, higher cost; compare answer quality with Haiku |
 | `COUNT` / `MAX_CHUNKS` | `src/examples.js` | How many example questions are written, and from how many chunks |
@@ -196,7 +247,7 @@ When an answer is wrong, use **Search only** with the same question:
 - Add **.docx** and **.xlsx** support (`mammoth`, `exceljs`).
 - Sync directly from Google Sheets instead of downloading CSVs.
 - Add an upload button in the UI.
-- Write an **eval script** that runs 20 questions with expected answers and scores them automatically.
+- Grow `eval/questions.json` to 30+ cases and run `npm run eval` in GitHub Actions on every push.
 
 ## Notes
 - The embedding model (`all-MiniLM-L6-v2`) runs on your CPU. The first run downloads about 25 MB into `.cache/`.

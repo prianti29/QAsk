@@ -30,3 +30,13 @@ form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: v
                 color: #fff; font-size: 1rem; cursor: pointer; }
 .toggle { font-size: 0.85rem; color: var(--muted); }
 .error { color: #d92d20; }
+
+/* Answers rendered from Markdown */
+.msg.markdown { white-space: normal; overflow-x: auto; }
+.msg.markdown p { margin: 0 0 8px; }
+.msg.markdown ul, .msg.markdown ol { margin: 0 0 8px; padding-left: 22px; }
+.msg.markdown table { border-collapse: collapse; margin: 8px 0; font-size: 0.9rem; }
+.msg.markdown th, .msg.markdown td { border: 1px solid var(--border); padding: 6px 8px; text-align: left; vertical-align: top; }
+.msg.markdown th { background: var(--bg); }
+.msg.markdown code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
+.msg.markdown .sources { white-space: normal; }
