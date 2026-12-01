@@ -60,8 +60,13 @@ app.post('/api/ask', async (req, res) => {
   res.end();
 });
 
-app.listen(config.port, () => {
+app.listen(config.port, config.host, () => {
   console.log(`TestDocs GPT running at http://localhost:${config.port}`);
+  if (config.host === '127.0.0.1' || config.host === 'localhost') {
+    console.log('Only reachable from this computer.');
+  } else {
+    console.log(`WARNING: listening on ${config.host}, so other devices on your network can use it (and your API credit).`);
+  }
   if (!process.env.ANTHROPIC_API_KEY) {
     console.log('Note: ANTHROPIC_API_KEY is not set in .env — search works, answers will fail.');
   }

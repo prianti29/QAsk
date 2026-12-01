@@ -25,4 +25,7 @@ export const config = {
   // or 'keyword' (BM25 words only). Try each with `npm run eval` to compare.
   searchMode: process.env.SEARCH_MODE || 'hybrid',
   port: Number(process.env.PORT || 3000),
+  // Only this computer can open the app. Every question spends YOUR API credit, so
+  // don't open it to the network (HOST=0.0.0.0) unless you add a login first.
+  host: process.env.HOST || '127.0.0.1',
 };

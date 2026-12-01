@@ -105,6 +105,7 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `TOP_K` | `.env` | `3` (`.env.example` sets 5) | How many chunks are sent to Claude per question |
 | `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
 | `PORT` | `.env` | `3000` | Web server port |
+| `HOST` | `.env` | `127.0.0.1` | Only this computer can open the app. Don't set `0.0.0.0` (whole network) unless you add a login, because every question spends your API credit |
 | `chunkSize` / `chunkOverlap` | `src/config.js` | 800 / 150 characters | How free-text documents are split (CSV rows are never split) |
 | `embeddingModel` | `src/config.js` | `Xenova/all-MiniLM-L6-v2` | Local embedding model |
 
