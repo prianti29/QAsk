@@ -16,7 +16,14 @@ import { search, chunksFromSource, listSources } from './vector-store.js';
 
 const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env
 
-const LIST_MAX = 60;      // most chunks sent for a "list all" question
+const LIST_MAX = 100;     // most chunks sent for a "list all" question (all 61 test cases fit)
+// "from all the sheets", "across modules", "overall", "in total" -> every table file, not one
+const ALL_SOURCES_INTENT = new RegExp('\\b(' + [
+  '(all|every|each|both)\\s+(of\\s+)?(the\\s+)?(sheets?|tabs?|modules?|files?|documents?|areas?|sections?|features?)',
+  'all\\s+(the\\s+)?test\\s*cases', 'across', 'overall', 'in\\s+total', 'altogether', 'everything', 'whole\\s+(document|sheet|project)',
+].join('|') + ')\\b', 'i');
+// Result/status words: for these, only tables that have a Result column are relevant
+const RESULT_WORDS = /\b(fail(ed|ing|s)?|pass(ed|ing|es)?|blocked|status|results?|mismatch(ed|es)?|match(ed|es|ing)?|differ|executed|priority|priorities)\b/i;
 const HISTORY_TURNS = 3;  // previous question/answer pairs kept for follow-ups
 // Questions that need EVERY row of a document, not just the closest few:
 // lists ("all", "give me"), counts ("how many"), and result/status checks
@@ -74,6 +81,30 @@ const nameWords = (source) =>
 //  2. otherwise the table file that most of the top search results come from
 async function pickListSources(text, top) {
   const tables = (await listSources()).filter((s) => s.endsWith('.csv'));
+
+  // 0. "all the sheets / across modules / overall": every table. For result questions
+  //    keep only tables that have a Result column (test cases, not the scenario list).
+  if (ALL_SOURCES_INTENT.test(text)) {
+    if (!RESULT_WORDS.test(text)) return tables;
+    const withResults = [];
+    for (const s of tables) {
+      if ((await chunksFromSource(s)).some((c) => /^Result:/m.test(c.text))) withResults.push(s);
+    }
+    return withResults.length ? withResults : tables;
+  }
+
+  // 1a. IDs in the question ("TC_LF_099") -> the files whose rows use that ID prefix
+  const prefixes = [...new Set((text.match(ID_PATTERN) || []).map((id) => id.toUpperCase().replace(/\d+$/, '')))];
+  if (prefixes.length) {
+    const byId = [];
+    for (const s of tables) {
+      const keys = (await chunksFromSource(s)).map((c) => c.id.split('#')[1].toUpperCase());
+      if (keys.some((k) => prefixes.some((p) => k.startsWith(p)))) byId.push(s);
+    }
+    if (byId.length) return byId;
+  }
+
+  // 1b. files whose name matches a word in the question ("login" -> opencart-login.csv)
   const words = new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem));
   const named = tables.filter((s) => nameWords(s).some((w) => words.has(w)));
   if (named.length) return named;
@@ -102,6 +133,7 @@ async function retrieve(query, wantsList, text = query) {
   const extras = top.filter((c) => !sources.includes(c.source));
   return {
     chunks: [...sent, ...extras],
+    summaryRows: sent, // exact counts cover ONLY the listed rows, not the extra context
     listOf: { source: sources.join(' + '), total: rows.length, sent: sent.length, extras: extras.length },
   };
 }
@@ -118,46 +150,80 @@ function resultSummary(chunks) {
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(id);
   };
+  const multiFile = new Set(chunks.map((c) => c.source)).size > 1;
   for (const c of chunks) {
     const id = c.id.split('#')[1];
     const values = SUMMARY_FIELDS.map((f) => [f, field(c.text, f)]).filter(([, v]) => v);
-    for (const [f, v] of values) add(`${f} ${v}`, id);
-    if (values.length === 2) add(`Result ${values[0][1]} + Priority ${values[1][1]}`, id);
+    const keys = values.map(([f, v]) => `${f} ${v}`);
+    if (values.length === 2) keys.push(`Result ${values[0][1]} + Priority ${values[1][1]}`);
+    for (const key of keys) {
+      add(multiFile ? `ALL FILES · ${key}` : key, id);
+      // When several files are listed, also count per file, so per-sheet numbers are exact too
+      if (multiFile) add(`${c.source} · ${key}`, id);
+    }
   }
   if (!groups.size) return '';
   const lines = [...groups].map(([key, ids]) => `- ${key}: ${ids.length} (${ids.join(', ')})`);
   return `<result_summary note="Computed exactly by code from the Result and Priority columns of every row below. Use these counts and IDs.">\n${lines.join('\n')}\n</result_summary>\n\n`;
 }
 
-function buildPrompt(question, chunks, listOf) {
+// Check test case / scenario IDs named in the question against the whole index, in
+// code. "Give me TC_LF_099" then gets a definite "does not exist" instead of a guess.
+const ID_PATTERN = /\b(?:TC|TS)_(?:[A-Z]+_)?\d+\b/gi;
+
+async function idCheck(text) {
+  const asked = [...new Set((text.match(ID_PATTERN) || []).map((s) => s.toUpperCase()))];
+  if (!asked.length) return '';
+  const known = new Map(); // ID -> source file
+  for (const s of await listSources()) {
+    for (const c of await chunksFromSource(s)) known.set(c.id.split('#')[1].toUpperCase(), s);
+  }
+  const lines = asked.map((id) => {
+    if (known.has(id)) return `- ${id}: exists in ${known.get(id)}.`;
+    const prefix = id.replace(/\d+$/, '');
+    const same = [...known.keys()].filter((k) => k.startsWith(prefix)).sort();
+    return same.length
+      ? `- ${id}: does NOT exist in any document. IDs with this prefix run from ${same[0]} to ${same.at(-1)} (${same.length} in total).`
+      : `- ${id}: does NOT exist in any document, and no IDs start with ${prefix}.`;
+  });
+  return `<id_check note="Checked by code against every document. This is definite.">\n${lines.join('\n')}\n</id_check>\n\n`;
+}
+
+function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
   const docs = chunks
     .map((c) => `<document id="${c.id}">\n${c.text}\n</document>`)
     .join('\n');
-  const summary = listOf ? resultSummary(chunks) : '';
+  const summary = listOf ? resultSummary(summaryRows) : '';
   const extra = listOf?.extras ? ` Plus ${listOf.extras} related excerpts from other documents.` : '';
   const note = listOf
     ? (listOf.sent === listOf.total
         ? `These are ALL ${listOf.total} rows of ${listOf.source} (the COMPLETE set).${extra}`
         : `These are the first ${listOf.sent} of ${listOf.total} rows of ${listOf.source}.${extra}`)
     : 'These are the most relevant excerpts, not the complete documents.';
-  return `${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
+  return `${ids}${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
 }
 
 // Streams the answer. onText(textPiece) is called as Claude writes.
 // history: earlier turns [{ question, answer }], oldest first.
 // Returns { answer, sources, searchQuery, listOf }.
-export async function ask(question, onText = () => {}, history = []) {
+// onStatus(text) reports progress ("Searching your documents…") before the answer starts.
+export async function ask(question, onText = () => {}, history = [], onStatus = () => {}) {
   const recent = history.slice(-HISTORY_TURNS);
+  if (recent.length) onStatus('Understanding your follow-up question…');
   const searchQuery = await standaloneQuestion(question, recent);
   const wantsList = LIST_INTENT.test(question) || LIST_INTENT.test(searchQuery);
-  const { chunks, listOf } = await retrieve(searchQuery, wantsList, `${question} ${searchQuery}`);
+  onStatus('Searching your documents…');
+  const { chunks, listOf, summaryRows } = await retrieve(searchQuery, wantsList, `${question} ${searchQuery}`);
+  onStatus(listOf
+    ? `Reading all ${listOf.sent} rows of ${listOf.source}…`
+    : `Reading the ${chunks.length} most relevant excerpts…`);
 
   const messages = [
     ...recent.flatMap((h) => [
       { role: 'user', content: h.question },
       { role: 'assistant', content: h.answer },
     ]),
-    { role: 'user', content: buildPrompt(searchQuery, chunks, listOf) },
+    { role: 'user', content: buildPrompt(searchQuery, chunks, listOf, summaryRows, await idCheck(`${question} ${searchQuery}`)) },
   ];
 
   const stream = client.beta.messages.stream({

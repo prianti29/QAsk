@@ -88,9 +88,9 @@ npm start
 **Tip:** start with `npm run search`. It lets you watch the "R" in RAG on its own. If the right chunk isn't in the top results, Claude can't answer well. That is the #1 thing to debug in any RAG app.
 
 ## The web UI
-- **Ask box:** the answer streams in as Claude writes it, with tables and lists rendered from Markdown. Expand **Retrieved chunks** below it to see exactly what Claude read.
+- **Ask box:** while you wait, animated dots and a live status line show what is happening (*Understanding your follow-up question… → Searching your documents… → Reading all 61 rows…*). The Ask button is disabled until the answer is done. The answer then streams in as Claude writes it, with tables and lists rendered from Markdown. Expand **Retrieved chunks** below it to see exactly what Claude read.
 - **Follow-up questions:** the chat remembers your last 3 questions and answers. A follow-up like *"i want all test cases"* after a login question is first rewritten by Claude into a standalone question (*"all test cases for the login page"*) and that is what gets searched. The rewritten question is shown above the chunks. Reloading the page starts a fresh conversation.
-- **"List all" questions:** normally only the top `TOP_K` chunks are sent, but questions containing *all, every, list, give me, show me, how many*, result words like *failed, passed, blocked, not matched, differ, compare*, or priority words like *priority, high, medium, low*, switch to **list mode**. The app picks the table file(s) the question is about (by name first, e.g. *"login"* → `opencart-login.csv`, otherwise by search results), sends **every row** of it (up to 60), and adds the best matches from other documents such as the overview. So *"give me login page test cases"* returns all 23, not 3. List-mode answers use `medium` effort instead of `low`, because filtering and counting many rows needs more care.
+- **"List all" questions:** normally only the top `TOP_K` chunks are sent, but questions containing *all, every, list, give me, show me, how many*, result words like *failed, passed, blocked, not matched, differ, compare*, or priority words like *priority, high, medium, low*, switch to **list mode**. The app picks the table file(s) the question is about: **all of them** when the question says *all the sheets / all tabs / all modules / across / overall / in total* (for result questions, only the files that have a Result column), otherwise by name (e.g. *"login"* → `opencart-login.csv`), otherwise by search results. It sends **every row** of them (up to 100), and adds the best matches from other documents such as the overview. So *"give me login page test cases"* returns all 23, not 3. List-mode answers use `medium` effort instead of `low`, because filtering and counting many rows needs more care.
 - **Search only (no AI):** shows the retrieved chunks without calling Claude. It's free and needs no API key.
 - **Example question buttons:** 4 are picked at random from `data/examples.json`, which Claude writes from your docs during `npm run ingest` (or `npm run examples`), so the buttons match whatever is in `docs/`. If that file is missing, for example because ingest ran without a key, built-in defaults are shown.
 
@@ -136,7 +136,9 @@ That's 95 chunks in total. **Each CSV row becomes one chunk**, cited by its firs
 >
 > **Priority:** every test case also has a **High / Medium / Low** priority in the sheet and the CSVs: 26 High, 17 Medium, 18 Low. (Separate from the scenario priority P0–P4.) These are suggested values; adjust them in the sheet and re-import.
 
-In list mode the app also **counts the Result and Priority columns in code** and gives Claude an exact summary (for example `Result Fail: 4 (TC_LF_012, …)` and `Result Fail + Priority High: 2 (TC_LF_012, TC_LF_018)`). Without it, Claude sometimes miscounted when scanning 23 rows by eye: a good example of letting code do exact work and the LLM do the explaining.
+In list mode the app also **counts the Result and Priority columns in code** and gives Claude an exact summary (for example `Result Fail: 4 (TC_LF_012, …)` and `Result Fail + Priority High: 2 (TC_LF_012, TC_LF_018)`). When several sheets are listed, it counts per sheet too (`opencart-login.csv · Result Fail: 4`). Without these counts, Claude sometimes miscounted when scanning many rows by eye: a good example of letting code do exact work and the LLM do the explaining.
+
+The same idea is used for **IDs**: when a question names a test case or scenario ID, the code checks it against every document. *"Give me TC_LF_099"* then gets a definite answer: it doesn't exist, and Login IDs run TC_LF_001–TC_LF_023.
 
 ### Updating after the sheet changes
 1. In Google Sheets, open a tab and go to **File → Download → Comma-separated values (.csv)**.
@@ -200,6 +202,7 @@ A test passes only when both checks pass. The full answers and retrieved chunks 
 | `hybrid` (meaning + keywords) | **11/11** | All 3 misses fixed |
 | `hybrid` + list mode + follow-ups | **13/13** (3 runs in a row) | Adds L1 *"give me login page test cases"* and L2 *"i want all test cases"* as a follow-up |
 | + sample results in all tabs + exact result counts | **18/18** (3 runs in a row) | Adds failed-case questions for Login, Register and all modules (F1–F4), and N6 *"which checkout test cases failed?"* (must say none exist) |
+| + priority, all-sheets questions, per-sheet counts, ID check | **23/23** (2 runs in a row) | Adds priority questions (R1–R3) and *"failed test cases from all the sheets"*, asked directly and as a follow-up (F5, F6) |
 
 The 3 questions that vector-only search failed:
 - **P1** (invalid login test cases): TC_LF_003 wasn't in the top 5 chunks, so it was left out of the list.

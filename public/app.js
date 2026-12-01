@@ -97,13 +97,37 @@ function renderSources(parent, sources, info = {}) {
   parent.appendChild(box);
 }
 
+// Loading indicator shown inside the answer bubble until the first words arrive.
+function addLoading(parent, text) {
+  const box = document.createElement('div');
+  box.className = 'loading';
+  box.setAttribute('role', 'status');
+  const dots = document.createElement('span');
+  dots.className = 'dots';
+  dots.innerHTML = '<i></i><i></i><i></i>';
+  const label = document.createElement('span');
+  label.textContent = text;
+  box.append(dots, label);
+  parent.appendChild(box);
+  return { set: (t) => { label.textContent = t; }, remove: () => box.remove() };
+}
+
+const askButton = form.querySelector('button[type="submit"]');
+function setBusy(busy) {
+  askButton.disabled = busy;
+  input.disabled = busy;
+  if (!busy) input.focus();
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const question = input.value.trim();
-  if (!question) return;
+  if (!question || askButton.disabled) return;
   input.value = '';
   addMessage('user', question);
-  const bot = addMessage('bot', searchOnly.checked ? 'Searching...' : '');
+  const bot = addMessage('bot');
+  const loading = addLoading(bot, 'Searching your documents…');
+  setBusy(true);
 
   try {
     if (searchOnly.checked) {
@@ -113,6 +137,7 @@ form.addEventListener('submit', async (e) => {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
+      loading.remove();
       bot.textContent = 'Search-only mode: these are the closest chunks (no AI answer).';
       renderSources(bot, data);
       return;
@@ -140,10 +165,16 @@ form.addEventListener('submit', async (e) => {
       for (const line of lines) {
         if (!line) continue;
         const evt = JSON.parse(line);
-        if (evt.type === 'text') { answerText += evt.text; renderMarkdown(answer, answerText); }
+        if (evt.type === 'status' && !answerText) loading.set(evt.status);
+        if (evt.type === 'text') {
+          if (!answerText) loading.remove(); // first words arrived: hide the indicator
+          answerText += evt.text;
+          renderMarkdown(answer, answerText);
+        }
         if (evt.type === 'sources') renderSources(bot, evt.sources, { ...evt, question });
         if (evt.type === 'error') {
           failed = true;
+          loading.remove();
           const err = document.createElement('div');
           err.className = 'error';
           err.textContent = 'Error: ' + evt.error;
@@ -152,12 +183,16 @@ form.addEventListener('submit', async (e) => {
       }
       bot.scrollIntoView({ block: 'end' });
     }
+    loading.remove();
     if (!failed && answerText) {
       history.push({ question, answer: answerText });
       if (history.length > 3) history.shift();
     }
   } catch (err) {
+    loading.remove();
     bot.classList.add('error');
     bot.textContent = 'Error: ' + err.message;
+  } finally {
+    setBusy(false);
   }
 });

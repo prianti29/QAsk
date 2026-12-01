@@ -44,7 +44,12 @@ app.post('/api/ask', async (req, res) => {
   res.setHeader('Content-Type', 'application/x-ndjson');
   const send = (obj) => res.write(JSON.stringify(obj) + '\n');
   try {
-    const { sources, searchQuery, listOf } = await ask(question, (text) => send({ type: 'text', text }), history);
+    const { sources, searchQuery, listOf } = await ask(
+      question,
+      (text) => send({ type: 'text', text }),
+      history,
+      (status) => send({ type: 'status', status }), // progress shown while waiting
+    );
     send({ type: 'sources', sources, searchQuery, listOf });
   } catch (err) {
     const hint = /authentication/i.test(err.message)

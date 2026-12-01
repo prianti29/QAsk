@@ -3,7 +3,7 @@
     "id": "P1",
     "type": "positive",
     "question": "Which test cases check invalid login credentials?",
-    "expected": "Lists TC_LF_002, TC_LF_003 and TC_LF_004 (TC_LF_005 for empty fields may also be mentioned).",
+    "expected": "Lists TC_LF_002, TC_LF_003 and TC_LF_004. Also listing TC_LF_005 (empty fields) or TC_LF_012 (invalid credentials entered repeatedly) is correct, not an error.",
     "mustInclude": [
       "TC_LF_002",
       "TC_LF_003",
@@ -42,7 +42,7 @@
     "id": "P5",
     "type": "positive",
     "question": "What is the expected session timeout?",
-    "expected": "Gives 30 minutes of inactivity as the session timeout from TC_LF_018. It is fine (accurate) to note that 30 minutes comes from the test steps rather than an explicit requirement, and to mention the recorded sample Fail result.",
+    "expected": "Gives the session timeout from TC_LF_018 as 30 minutes of inactivity. Saying \"more than 30 minutes\" (the wording in the test steps) is correct. Mentioning the session-expired message or the recorded sample Fail result is also correct.",
     "mustInclude": [
       "30 minutes"
     ]
@@ -149,6 +149,44 @@
     "expected": "10 register test cases are Low priority.",
     "mustInclude": [
       "10"
+    ]
+  },
+  {
+    "id": "F5",
+    "type": "positive",
+    "question": "give me failed test cases from all the sheets",
+    "expected": "Lists all 8 failed test cases across Register (TC_RF_002, TC_RF_017, TC_RF_019), Login (TC_LF_012, TC_LF_017, TC_LF_018, TC_LF_022) and Logout (TC_LG_007), with details for each, not only Login. Any per-sheet counts must be correct: Register 3, Login 4, Logout 1.",
+    "mustInclude": [
+      "TC_LF_012",
+      "TC_LF_017",
+      "TC_LF_018",
+      "TC_LF_022",
+      "TC_RF_002",
+      "TC_RF_017",
+      "TC_RF_019",
+      "TC_LG_007"
+    ]
+  },
+  {
+    "id": "F6",
+    "type": "positive",
+    "question": "I say from all the sheets",
+    "history": [
+      {
+        "question": "give me failed test cases",
+        "answer": "The login sheet has 4 failed test cases: TC_LF_012, TC_LF_017, TC_LF_018, TC_LF_022 [opencart-login.csv]."
+      }
+    ],
+    "expected": "Understands the follow-up means failed test cases from ALL sheets and lists all 8: TC_RF_002, TC_RF_017, TC_RF_019, TC_LF_012, TC_LF_017, TC_LF_018, TC_LF_022, TC_LG_007.",
+    "mustInclude": [
+      "TC_LF_012",
+      "TC_LF_017",
+      "TC_LF_018",
+      "TC_LF_022",
+      "TC_RF_002",
+      "TC_RF_017",
+      "TC_RF_019",
+      "TC_LG_007"
     ]
   },
   {
