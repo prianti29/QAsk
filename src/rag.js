@@ -1,6 +1,7 @@
-// STEP 5 of RAG: GENERATE — give Claude the retrieved chunks and the question.
+// STEP 5 of RAG: GENERATE — give the AI model (Claude or Gemini, see llm.js)
+// the retrieved chunks and the question.
 //
-// Claude only sees the chunks we found, so it answers from YOUR documents,
+// The model only sees the chunks we found, so it answers from YOUR documents,
 // and we ask it to cite the chunk ids it used.
 //
 // Two extra steps make it behave like a real chat:
@@ -10,18 +11,19 @@
 //   B. LIST QUESTIONS: "give me / list / all ..." needs EVERY matching row, not just
 //      the top TOP_K chunks. We find the document the question is about and send
 //      all of its chunks (up to LIST_MAX).
-import Anthropic from '@anthropic-ai/sdk';
-import { config } from './config.js';
+import { complete, streamText, providerName } from './llm.js';
 import { search, chunksFromSource, listSources } from './vector-store.js';
 
-const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env
-
-const LIST_MAX = 100;     // most chunks sent for a "list all" question (all 61 test cases fit)
+const KEYWORD_EXTRAS = 3; // exact-word matches added when a list question fits no table
+const LIST_MAX = 100;    // most chunks sent for a "list all" question (all 61 test cases fit)
 // "from all the sheets", "across modules", "overall", "in total" -> every table file, not one
 const ALL_SOURCES_INTENT = new RegExp('\\b(' + [
   '(all|every|each|both)\\s+(of\\s+)?(the\\s+)?(sheets?|tabs?|modules?|files?|documents?|areas?|sections?|features?)',
-  'all\\s+(the\\s+)?test\\s*cases', 'across', 'overall', 'in\\s+total', 'altogether', 'everything', 'whole\\s+(document|sheet|project)',
+  'across', 'overall', 'in\\s+total', 'altogether', 'everything', 'whole\\s+(document|sheet|project)',
 ].join('|') + ')\\b', 'i');
+// "all test cases", "all positive test cases", "all the negative tests": every test-case
+// table, unless the question names one ("all login test cases" -> login only).
+const ALL_TEST_CASES = /\ball\s+(of\s+)?(the\s+)?([a-z-]+\s+){0,2}(test\s*cases?|tests)\b/i;
 // Result/status words: for these, only tables that have a Result column are relevant
 const RESULT_WORDS = /\b(fail(ed|ing|s)?|pass(ed|ing|es)?|blocked|status|results?|mismatch(ed|es)?|match(ed|es|ing)?|differ|executed|priority|priorities)\b/i;
 const HISTORY_TURNS = 3;  // previous question/answer pairs kept for follow-ups
@@ -40,14 +42,17 @@ Rules:
 - Cite the excerpts you used inline, like [opencart-login.csv#TC_LF_001].
 - If the excerpts do not contain the answer, say so plainly. Do not invent requirements, test cases or bug ids.
 - If <documents> says it is the COMPLETE set of rows from a file, include every matching row in your answer, not a sample.
-- Never ask the user to share or upload files. If something is missing, say what is missing and suggest a more specific question.
+- Never ask the user to share, upload, paste or provide files, excerpts or documents. If something is missing, say what is missing and what the documents DO contain about it (e.g. a planned scenario), then stop.
 - When listing test cases or bugs, use their ids exactly as written.
 - If a <result_summary> is given, its counts and IDs are exact: list every test case it names for the result asked about (e.g. all "Fail" IDs in the table) and use its numbers.
-- Format with Markdown. Use a table when listing several test cases (columns such as ID, Title, Expected Result).
+- "Positive" test cases check valid input and the normal successful flow; "negative" ones check invalid input, errors, limits or security. If no column says which it is, decide from each test case's title, steps and expected result, include every row that fits, and say that you classified them that way.
+- Format with Markdown. Use a table when listing several test cases (columns such as ID, Title, Expected Result). When listing failed, blocked or mismatched test cases, always add an Actual Result column: what went wrong is the point of the question.
 - Keep answers practical; earlier messages in the conversation are context for follow-up questions.`;
 
 const REWRITE_PROMPT = `Rewrite the user's latest message as one standalone search question about QA documents, using the conversation for missing context (topic, module, test case IDs).
 If the latest message is already standalone or starts a new topic, return it unchanged.
+Carry over a module, page or IDs only when the latest message continues the previous request (e.g. "i want all of them", "only the failed ones", "what about register?").
+If the latest message asks for a new kind of test case without naming a module (e.g. "give all positive test cases", "list all negative tests"), it means across ALL modules: do not add a module, page, scenario or IDs from earlier messages.
 Reply with only the question.`;
 
 // A. Turn a follow-up into a standalone question (only when there is history).
@@ -56,14 +61,12 @@ async function standaloneQuestion(question, history) {
   const convo = history
     .map((h) => `User: ${h.question}\nAssistant: ${h.answer.slice(0, 500)}`)
     .join('\n\n');
-  const msg = await client.messages.create({
-    model: config.claudeModel,
-    max_tokens: 300,
-    output_config: { effort: 'low' },
+  const text = await complete({
     system: REWRITE_PROMPT,
+    maxTokens: 300,
+    effort: 'low',
     messages: [{ role: 'user', content: `<conversation>\n${convo}\n</conversation>\n\nLatest message: ${question}` }],
   });
-  const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
   return text || question;
 }
 
@@ -109,9 +112,22 @@ async function pickListSources(text, top) {
   const named = tables.filter((s) => nameWords(s).some((w) => words.has(w)));
   if (named.length) return named;
 
+  // Tables of test cases (rows with a "Test Case ID"), as opposed to e.g. the scenario list
+  const caseTables = [];
+  for (const s of tables) {
+    if ((await chunksFromSource(s)).some((c) => /^Test Case ID:/m.test(c.text))) caseTables.push(s);
+  }
+  const aboutCases = /\btest\s*cases?\b|\btests\b/i.test(text) && !/\bscenarios?\b/i.test(text);
+
+  // 2. "all positive test cases" with no file named -> every test-case table
+  if (ALL_TEST_CASES.test(text) && caseTables.length) return aboutCases ? caseTables : tables;
+
+  // 3. Otherwise: the table most search results come from (test-case tables only
+  //    when the question asks about test cases)
+  const allowed = aboutCases && caseTables.length ? new Set(caseTables) : new Set(tables);
   const votes = new Map();
   top.forEach((c, i) => {
-    if (c.source.endsWith('.csv')) votes.set(c.source, (votes.get(c.source) || 0) + (top.length - i));
+    if (allowed.has(c.source)) votes.set(c.source, (votes.get(c.source) || 0) + (top.length - i));
   });
   const best = [...votes].sort((a, b) => b[1] - a[1])[0];
   return best ? [best[0]] : [];
@@ -168,7 +184,15 @@ async function retrieve(query, wantsList, text = query) {
   if (!wantsList || !top.length) return { chunks: top, listOf: null };
 
   const sources = await pickListSources(text, top);
-  const rows = (await Promise.all(sources.map(chunksFromSource))).flat();
+  if (!sources.length) {
+    // No table fits (e.g. "payment test cases": there are none). Add the best exact-word
+    // matches too, so a rare word that only appears in one row (TS_024 "Recurring
+    // Payments") is still seen, and the answer can say what DOES exist.
+    const seen = new Set(top.map((c) => c.id));
+    const wordHits = (await search(query, KEYWORD_EXTRAS, 'keyword')).filter((c) => c.keyword > 0 && !seen.has(c.id));
+    return { chunks: [...top, ...wordHits], listOf: null };
+  }
+  const rows =(await Promise.all(sources.map(chunksFromSource))).flat();
   const filters = detectFilters(text, rows);
   if (!filters.length && rows.length <= top.length) return { chunks: top, listOf: null };
 
@@ -268,7 +292,7 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
   return `${ids}${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
 }
 
-// Streams the answer. onText(textPiece) is called as Claude writes.
+// Streams the answer. onText(textPiece) is called as the model writes.
 // history: earlier turns [{ question, answer }], oldest first.
 // Returns { answer, sources, searchQuery, listOf }.
 // onStatus(text) reports progress ("Searching your documents…") before the answer starts.
@@ -293,30 +317,19 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     { role: 'user', content: buildPrompt(searchQuery, chunks, listOf, summaryRows, await idCheck(`${question} ${searchQuery}`)) },
   ];
 
-  const stream = client.beta.messages.stream({
-    model: config.claudeModel,
-    max_tokens: 16000,
-    // Simple Q&A: low effort is fast and cheap. List questions reason over many rows
-    // (filtering, counting, comparing), so they get a bit more thinking.
-    output_config: { effort: listOf ? 'medium' : 'low' },
-    // If the main model declines a request, the API retries on a fallback model automatically.
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+  const result = await streamText({
     system: SYSTEM_PROMPT,
     messages,
+    maxTokens: 16000,
+    // Simple Q&A: low effort is fast and cheap. List questions reason over many rows
+    // (filtering, counting, comparing), so they get a bit more thinking.
+    effort: listOf ? 'medium' : 'low',
+    onText,
   });
 
-  let answer = '';
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      answer += event.delta.text;
-      onText(event.delta.text);
-    }
-  }
-
-  const final = await stream.finalMessage();
-  if (final.stop_reason === 'refusal') {
-    const msg = '\n[Claude declined to answer this question.]';
+  let answer = result.text;
+  if (result.refused) {
+    const msg = `\n[${providerName()} declined to answer this question.]`;
     answer += msg;
     onText(msg);
   }
@@ -326,9 +339,12 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     answer,
     searchQuery,
     listOf,
-    usage: { input: final.usage.input_tokens, output: final.usage.output_tokens }, // tokens for the answer call
+    usage: result.usage, // tokens for the answer call
     sources: chunks.map((s) => ({
       id: s.id, source: s.source, similarity: round(s.similarity, 3), keyword: round(s.keyword, 2), text: s.text,
     })),
   };
 }
+
+// Internal helpers, exported for the unit tests in tests/unit.
+export { LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, buildPrompt };

@@ -39,7 +39,7 @@ for (let i = 0; i < chunks.length; i += BATCH) {
 await saveIndex(chunks);
 console.log(`\n\n4) Saved index to ${config.indexFile}`);
 
-// Optional: needs ANTHROPIC_API_KEY. The index above is already saved either way.
+// Optional: needs the AI provider's API key (see AI_PROVIDER in .env). The index above is already saved either way.
 console.log('\n5) Writing example questions for the web UI...');
 try {
   const questions = await generateExamples(chunks);

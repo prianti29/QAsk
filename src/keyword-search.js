@@ -15,11 +15,16 @@ const STOPWORDS = new Set((
   'any all about'
 ).split(' '));
 
-// "Which scenarios have priority P0?" -> ["scenarios", "priority", "p0"]
+// Plurals match singulars: "payments" -> "payment", "scenarios" -> "scenario".
+// Not for short words, "-ss" words ("pass") or "-us"/"-is" words ("status", "this").
+const singular = (t) => (t.length > 3 && /[^su]s$/.test(t) && !/is$/.test(t) ? t.slice(0, -1) : t);
+
+// "Which scenarios have priority P0?" -> ["scenario", "priority", "p0"]
 // Underscores are kept so IDs like tc_lf_003 stay one token.
 export function tokenize(text) {
   return (text.toLowerCase().match(/[a-z0-9_]+/g) || [])
-    .filter((t) => !STOPWORDS.has(t) && (t.length > 1 || /\d/.test(t)));
+    .filter((t) => !STOPWORDS.has(t) && (t.length > 1 || /\d/.test(t)))
+    .map(singular);
 }
 
 export class BM25 {

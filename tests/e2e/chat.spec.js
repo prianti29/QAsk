@@ -1,0 +1,186 @@
+// End-to-end tests for the chat page.
+// The server and search are real; the Claude answer (/api/ask) is mocked with
+// page.route(), so these tests are free, need no API key and always behave the same.
+import { test, expect } from '@playwright/test';
+
+// Build the NDJSON stream /api/ask sends: status updates, text pieces, then sources.
+function askStream({ statuses = [], text = '', sources = [], listOf = null, searchQuery, error } = {}) {
+  const events = [
+    ...statuses.map((status) => ({ type: 'status', status })),
+    ...text.match(/[\s\S]{1,40}/g)?.map((t) => ({ type: 'text', text: t })) ?? [],
+    error ? { type: 'error', error } : { type: 'sources', sources, listOf, searchQuery },
+  ];
+  return events.map((e) => JSON.stringify(e)).join('\n') + '\n';
+}
+
+const FAILED_TABLE = [
+  'There are **2** failed test cases.',
+  '',
+  '| ID | Title | Actual Result |',
+  '|---|---|---|',
+  '| TC_LF_012 | Lockout after 5 attempts | No lockout message [opencart-login.csv#TC_LF_012] |',
+  '| TC_LF_018 | Session timeout | Still logged in [TC_LF_018](opencart-login.csv#TC_LF_018) |',
+].join('\n');
+
+const SOURCES = [
+  { id: 'opencart-login.csv#TC_LF_012', source: 'opencart-login.csv', similarity: null, keyword: null, text: 'Test Case ID: TC_LF_012\nResult: Fail' },
+  { id: 'opencart-login.csv#TC_LF_018', source: 'opencart-login.csv', similarity: null, keyword: null, text: 'Test Case ID: TC_LF_018\nResult: Fail' },
+];
+
+async function mockAsk(page, body, { delayMs = 0, onRequest } = {}) {
+  await page.route('**/api/ask', async (route) => {
+    onRequest?.(route.request().postDataJSON());
+    if (delayMs) await new Promise((r) => setTimeout(r, delayMs));
+    await route.fulfill({ status: 200, contentType: 'application/x-ndjson', body });
+  });
+}
+
+async function askQuestion(page, question) {
+  await page.getByPlaceholder('Ask about your QA docs...').fill(question);
+  await page.getByRole('button', { name: 'Ask' }).click();
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/');
+});
+
+test('page loads with a title, an input and 4 example questions', async ({ page }) => {
+  await expect(page).toHaveTitle('TestDocs GPT');
+  await expect(page.getByPlaceholder('Ask about your QA docs...')).toBeVisible();
+  await expect(page.locator('#examples button')).toHaveCount(4);
+});
+
+test('shows a loading indicator and disables Ask while waiting', async ({ page }) => {
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { delayMs: 1500 });
+  await askQuestion(page, 'which high priority login test cases failed?');
+
+  const loading = page.locator('.msg.bot .loading');
+  await expect(loading).toBeVisible();
+  await expect(loading).toContainText('Searching your documents');
+  await expect(loading.locator('.dots i')).toHaveCount(3);
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeDisabled();
+
+  // When the answer arrives the indicator goes away and the form is usable again
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await expect(loading).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeEnabled();
+  await expect(page.getByPlaceholder('Ask about your QA docs...')).toBeFocused();
+});
+
+test('renders the answer table from Markdown', async ({ page }) => {
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which high priority login test cases failed?');
+
+  const table = page.locator('.msg.bot table');
+  await expect(table.locator('th')).toHaveText(['ID', 'Title', 'Actual Result']);
+  await expect(table.locator('tbody tr')).toHaveCount(2);
+  await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('TC_LF_012');
+  await expect(page.locator('.msg.bot strong')).toHaveText('2'); // **2** became bold
+});
+
+test('citations stay as text and never become links that leave the page', async ({ page }) => {
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which login tests failed?');
+
+  await expect(page.locator('.msg.bot table')).toContainText('[opencart-login.csv#TC_LF_012]');
+  await expect(page.locator('.msg.bot table')).toContainText('TC_LF_018');
+  await expect(page.locator('.msg.bot table a')).toHaveCount(0);
+});
+
+test('lists the retrieved chunks and the filter that was used', async ({ page }) => {
+  const listOf = { source: 'opencart-login.csv', total: 23, matched: 2, sent: 2, extras: 0, filters: 'Result = Fail and Priority = High' };
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES, listOf }));
+  await askQuestion(page, 'which high priority login test cases failed?');
+
+  const sources = page.locator('.msg.bot .sources');
+  await expect(sources).toContainText('Filtered by Result = Fail and Priority = High: 2 of 23 rows');
+  await expect(sources.locator('details')).toHaveCount(2);
+  await sources.locator('summary').first().click();
+  await expect(sources.locator('pre').first()).toContainText('Result: Fail');
+});
+
+test('shows live status updates before the answer starts', async ({ page }) => {
+  // Stream the mocked answer line by line (like the real server), so each status
+  // is on screen long enough to check.
+  const lines = askStream({
+    statuses: ['Searching your documents…', 'Found 8 of 61 rows with Result = Fail…'],
+    text: FAILED_TABLE,
+    sources: SOURCES,
+  }).trim().split('\n');
+  await page.evaluate((lines) => {
+    const realFetch = window.fetch;
+    window.fetch = async (url, opts) => {
+      if (!String(url).includes('/api/ask')) return realFetch(url, opts);
+      const enc = new TextEncoder();
+      const body = new ReadableStream({
+        async start(controller) {
+          for (const [i, line] of lines.entries()) {
+            controller.enqueue(enc.encode(line + '\n'));
+            await new Promise((r) => setTimeout(r, i < 2 ? 700 : 20)); // pause after each status
+          }
+          controller.close();
+        },
+      });
+      return new Response(body, { headers: { 'Content-Type': 'application/x-ndjson' } });
+    };
+  }, lines);
+
+  await askQuestion(page, 'give me failed test cases from all the sheets');
+  const loading = page.locator('.msg.bot .loading');
+  await expect(loading).toContainText('Searching your documents');
+  await expect(loading).toContainText('Found 8 of 61 rows with Result = Fail');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await expect(loading).toHaveCount(0);
+});
+
+test('says so when the stream ends without any answer', async ({ page }) => {
+  await mockAsk(page, askStream({ statuses: ['Searching your documents…'] }).split('\n')[0] + '\n');
+  await askQuestion(page, 'which tests failed?');
+
+  await expect(page.locator('.msg.bot .error')).toHaveText('No answer was received. Please try again.');
+  await expect(page.locator('.msg.bot .loading')).toHaveCount(0);
+});
+
+test('sends the previous turn as history for a follow-up question', async ({ page }) => {
+  const bodies = [];
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { onRequest: (b) => bodies.push(b) });
+
+  await askQuestion(page, 'give me failed login test cases');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await askQuestion(page, 'I say from all the sheets');
+  await expect(page.locator('.msg.bot table')).toHaveCount(2);
+
+  expect(bodies[0].history).toEqual([]);
+  expect(bodies[1].history).toHaveLength(1);
+  expect(bodies[1].history[0].question).toBe('give me failed login test cases');
+  expect(bodies[1].history[0].answer).toContain('TC_LF_012');
+});
+
+test('shows a server error instead of an empty bubble', async ({ page }) => {
+  await mockAsk(page, askStream({ error: 'Could not resolve authentication method' }));
+  await askQuestion(page, 'which tests failed?');
+
+  await expect(page.locator('.msg.bot .error')).toContainText('Error: Could not resolve authentication method');
+  await expect(page.locator('.msg.bot .loading')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Ask' })).toBeEnabled();
+});
+
+test('strips unsafe HTML from answers (XSS protection)', async ({ page }) => {
+  const evil = 'Result: <img src="x" onerror="window.__hacked = true"> <script>window.__hacked = true</script> done';
+  await mockAsk(page, askStream({ text: evil, sources: [] }));
+  await askQuestion(page, 'anything');
+
+  await expect(page.locator('.msg.bot')).toContainText('done');
+  await expect(page.locator('.msg.bot script')).toHaveCount(0);
+  await expect(page.locator('.msg.bot img[onerror]')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__hacked)).toBeUndefined();
+});
+
+test('search-only mode uses the real index and needs no API key', async ({ page }) => {
+  await page.getByLabel('Search only (no AI)').check();
+  await askQuestion(page, 'account blocked after too many wrong password attempts');
+
+  const bot = page.locator('.msg.bot');
+  await expect(bot).toContainText('Search-only mode', { timeout: 45_000 });
+  await expect(bot.locator('summary').first()).toContainText('opencart-login.csv#TC_LF_012');
+});

@@ -47,7 +47,7 @@ export async function loadDocuments(docsDir) {
 // Turn each CSV row into { key, text }:
 //   key  = value of the first column (e.g. "TC_LF_012"), used in citations
 //   text = "Column: value" lines, so the column names travel with the data
-function csvToRecords(csv) {
+export function csvToRecords(csv) {
   const rows = parseCsv(csv).filter((r) => r.some((cell) => cell.trim()));
   if (rows.length < 2) return [];
   const headers = rows[0].map((h) => h.trim());
@@ -65,7 +65,7 @@ function csvToRecords(csv) {
 // Excel and Google Sheets use when you download as CSV:
 // - a cell in "double quotes" may contain commas and line breaks
 // - "" inside a quoted cell means one " character
-function parseCsv(input) {
+export function parseCsv(input) {
   const text = input.replace(/^﻿/, ''); // drop the Excel byte-order mark
   const rows = [];
   let row = [];

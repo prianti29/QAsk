@@ -1,12 +1,12 @@
 // Example questions shown as buttons in the web UI.
 //
-// generateExamples() asks Claude to write questions that the ingested docs can answer
+// generateExamples() asks the AI model (Claude or Gemini) to write questions that the ingested docs can answer
 // and saves them to data/examples.json. It runs at the end of `npm run ingest`,
 // or on its own with `npm run examples`.
 // loadExamples() reads that file, or returns DEFAULT_EXAMPLES if it doesn't exist yet.
 import fs from 'node:fs/promises';
-import Anthropic from '@anthropic-ai/sdk';
 import { config } from './config.js';
+import { complete, providerName } from './llm.js';
 
 export const DEFAULT_EXAMPLES = [
   'Which test cases check invalid login credentials?',
@@ -46,13 +46,9 @@ export async function generateExamples(chunks) {
     .map((c) => `<document id="${c.id}">\n${c.text.slice(0, MAX_CHUNK_CHARS)}\n</document>`)
     .join('\n');
 
-  const client = new Anthropic(); // reads ANTHROPIC_API_KEY from .env
-  const msg = await client.beta.messages.create({
-    model: config.claudeModel,
-    max_tokens: 2000,
-    output_config: { effort: 'low' },
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
+  const text = await complete({
+    maxTokens: 2000,
+    effort: 'low',
     system: `You write example questions for TestDocs GPT, a chat tool where a QA team asks about their test plans, requirements and bug reports.
 Write questions a tester would really ask, each answerable from the excerpts given.
 Rules:
@@ -62,13 +58,12 @@ Rules:
     messages: [{ role: 'user', content: `<documents>\n${docs}\n</documents>\n\nWrite ${COUNT} example questions.` }],
   });
 
-  const text = msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('');
   const match = text.match(/\[[\s\S]*\]/);
-  if (!match) throw new Error('Claude did not return a JSON array');
+  if (!match) throw new Error(`${providerName()} did not return a JSON array`);
   const questions = JSON.parse(match[0])
     .filter((q) => typeof q === 'string' && q.trim())
     .map((q) => q.trim());
-  if (!questions.length) throw new Error('Claude returned no questions');
+  if (!questions.length) throw new Error(`${providerName()} returned no questions`);
 
   await fs.writeFile(config.examplesFile, JSON.stringify(questions, null, 2));
   return questions;

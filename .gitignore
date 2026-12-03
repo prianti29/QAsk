@@ -2,3 +2,5 @@ node_modules/
 .env
 data/index.json
 .cache/
+test-results/
+playwright-report/

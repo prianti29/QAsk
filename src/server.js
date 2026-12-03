@@ -5,6 +5,7 @@ import { config } from './config.js';
 import { ask } from './rag.js';
 import { search } from './vector-store.js';
 import { loadExamples } from './examples.js';
+import { keyName, providerName } from './llm.js';
 
 const app = express();
 app.use(express.json());
@@ -52,9 +53,11 @@ app.post('/api/ask', async (req, res) => {
     );
     send({ type: 'sources', sources, searchQuery, listOf });
   } catch (err) {
-    const hint = /authentication/i.test(err.message)
-      ? ' — add ANTHROPIC_API_KEY to your .env file and restart (or tick "Search only").'
-      : '';
+    const hint = /authentication|API key not valid|API_KEY_INVALID/i.test(err.message)
+      ? ` — add a valid ${keyName()} to your .env file and restart (or tick "Search only").`
+      : /model/i.test(err.message) && /not found|invalid|format/i.test(err.message)
+        ? ` — check AI_MODEL in your .env file (it must be a ${providerName()} model name).`
+        : '';
     send({ type: 'error', error: err.message + hint });
   }
   res.end();
@@ -67,7 +70,8 @@ app.listen(config.port, config.host, () => {
   } else {
     console.log(`WARNING: listening on ${config.host}, so other devices on your network can use it (and your API credit).`);
   }
-  if (!process.env.ANTHROPIC_API_KEY) {
-    console.log('Note: ANTHROPIC_API_KEY is not set in .env — search works, answers will fail.');
+  console.log(`Answers by ${providerName()} (${config.aiModel}).`);
+  if (!process.env[keyName()]) {
+    console.log(`Note: ${keyName()} is not set in .env — search works, answers will fail.`);
   }
 });

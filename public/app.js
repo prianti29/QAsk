@@ -185,6 +185,14 @@ form.addEventListener('submit', async (e) => {
       bot.scrollIntoView({ block: 'end' });
     }
     loading.remove();
+    if (!failed && !answerText) {
+      // The stream ended without any answer or error (e.g. a dropped connection):
+      // say so instead of leaving an empty bubble.
+      const empty = document.createElement('div');
+      empty.className = 'error';
+      empty.textContent = 'No answer was received. Please try again.';
+      bot.appendChild(empty);
+    }
     if (!failed && answerText) {
       history.push({ question, answer: answerText });
       if (history.length > 3) history.shift();
