@@ -81,7 +81,8 @@ function renderSources(parent, sources, info = {}) {
   box.className = 'sources';
   const notes = [];
   if (info.searchQuery && info.searchQuery !== info.question) notes.push(`Searched for: "${info.searchQuery}"`);
-  if (info.listOf) notes.push(`Sent all ${info.listOf.sent} of ${info.listOf.total} rows of ${info.listOf.source}`);
+  if (info.listOf?.filters) notes.push(`Filtered by ${info.listOf.filters}: ${info.listOf.matched} of ${info.listOf.total} rows of ${info.listOf.source}`);
+  else if (info.listOf) notes.push(`Sent all ${info.listOf.sent} of ${info.listOf.total} rows of ${info.listOf.source}`);
   box.textContent = (notes.length ? notes.join(' · ') + ' — ' : '') + `Retrieved chunks (${sources.length}):`;
   for (const s of sources) {
     const d = document.createElement('details');

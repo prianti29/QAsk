@@ -118,23 +118,82 @@ async function pickListSources(text, top) {
 }
 
 // text = the user's words + the rewritten question (used to spot file names).
+// ---- Filtering rows in code -------------------------------------------------
+// "failed test cases from all sheets" doesn't need all 61 rows: the code keeps only
+// rows whose Result / Priority match the question, so Claude reads 8 rows, not 61.
+// Faster, cheaper, and nothing to overlook.
+const fieldValue = (text, name) => (text.match(new RegExp(`^${name}: *(.+)$`, 'm')) || [])[1]?.trim();
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// Words that mean a Result value. Values not listed here (e.g. "Skipped") match by name.
+const RESULT_WORDS_FOR = {
+  Fail: /\bfail(ed|ing|s|ures?)?\b/i,
+  Pass: /\bpass(ed|ing|es)?\b/i,
+  Blocked: /\b(blocked|not\s+executed|not\s+run)\b/i,
+};
+// "not matched / mismatch / differ" = every result except Pass
+const MISMATCH_WORDS = /\b(mismatch(ed|es)?|(not|n.t|un)\s*match(ed|es|ing)?|differ(s|ent|ence)?)\b/i;
+// Only filter by result when the question is about test cases or runs. This keeps
+// "What happens after 5 failed login attempts?" (a question about behaviour) unfiltered.
+const RESULT_CONTEXT = /\b(tests?|cases?|results?|status|sheets?|tabs?|modules?|runs?|executed|tc_\w+)\b/i;
+
+// Returns [{ field, values:Set }] (AND between fields, OR within a field), using only
+// values that really occur in these rows.
+function detectFilters(text, rows) {
+  const filters = [];
+  const valuesOf = (name) => new Set(rows.map((r) => fieldValue(r.text, name)).filter(Boolean));
+
+  const results = valuesOf('Result');
+  if (results.size && RESULT_CONTEXT.test(text)) {
+    const want = new Set();
+    for (const v of results) {
+      const re = RESULT_WORDS_FOR[v] || new RegExp(`\\b${escapeRe(v)}\\b`, 'i');
+      if (re.test(text)) want.add(v);
+    }
+    if (MISMATCH_WORDS.test(text)) for (const v of results) if (v !== 'Pass') want.add(v);
+    if (want.size && want.size < results.size) filters.push({ field: 'Result', values: want });
+  }
+
+  const priorities = valuesOf('Priority'); // High/Medium/Low for test cases, P0–P4 for scenarios
+  const wantP = new Set([...priorities].filter((v) => new RegExp(`\\b${escapeRe(v)}\\b`, 'i').test(text)));
+  if (wantP.size && wantP.size < priorities.size) filters.push({ field: 'Priority', values: wantP });
+
+  return filters;
+}
+const describeFilters = (filters) =>
+  filters.map((f) => `${f.field} = ${[...f.values].join(' or ')}`).join(' and ');
+
 async function retrieve(query, wantsList, text = query) {
   const top = await search(query);
   if (!wantsList || !top.length) return { chunks: top, listOf: null };
 
   const sources = await pickListSources(text, top);
   const rows = (await Promise.all(sources.map(chunksFromSource))).flat();
-  if (rows.length <= top.length) return { chunks: top, listOf: null };
+  const filters = detectFilters(text, rows);
+  if (!filters.length && rows.length <= top.length) return { chunks: top, listOf: null };
+
+  const matched = filters.length
+    ? rows.filter((r) => filters.every((f) => f.values.has(fieldValue(r.text, f.field))))
+    : rows;
 
   // Keep the search scores for rows that were also in the top results, and add the
   // top results from OTHER documents (e.g. the overview) as extra context.
   const scored = new Map(top.map((c) => [c.id, c]));
-  const sent = rows.slice(0, LIST_MAX).map((c) => scored.get(c.id) || c);
+  const sent = matched.slice(0, LIST_MAX).map((c) => scored.get(c.id) || c);
   const extras = top.filter((c) => !sources.includes(c.source));
   return {
     chunks: [...sent, ...extras],
-    summaryRows: sent, // exact counts cover ONLY the listed rows, not the extra context
-    listOf: { source: sources.join(' + '), total: rows.length, sent: sent.length, extras: extras.length },
+    // Exact counts cover ALL rows of the chosen files (so "18 of 23 passed" is still
+    // known after filtering), but never the extra context from other documents.
+    summaryRows: rows,
+    listOf: {
+      source: sources.join(' + '),
+      total: rows.length,
+      matched: matched.length,
+      sent: sent.length,
+      extras: extras.length,
+      filters: filters.length ? describeFilters(filters) : null,
+    },
   };
 }
 
@@ -144,7 +203,7 @@ async function retrieve(query, wantsList, text = query) {
 const SUMMARY_FIELDS = ['Result', 'Priority'];
 
 function resultSummary(chunks) {
-  const field = (text, name) => (text.match(new RegExp(`^${name}: *(.+)$`, 'm')) || [])[1]?.trim();
+  const field = fieldValue;
   const groups = new Map();
   const add = (key, id) => {
     if (!groups.has(key)) groups.set(key, []);
@@ -195,11 +254,17 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
     .join('\n');
   const summary = listOf ? resultSummary(summaryRows) : '';
   const extra = listOf?.extras ? ` Plus ${listOf.extras} related excerpts from other documents.` : '';
-  const note = listOf
-    ? (listOf.sent === listOf.total
-        ? `These are ALL ${listOf.total} rows of ${listOf.source} (the COMPLETE set).${extra}`
-        : `These are the first ${listOf.sent} of ${listOf.total} rows of ${listOf.source}.${extra}`)
-    : 'These are the most relevant excerpts, not the complete documents.';
+  let note = 'These are the most relevant excerpts, not the complete documents.';
+  if (listOf?.filters) {
+    note = listOf.matched === 0
+      ? `Filtered by code: NO rows of ${listOf.source} have ${listOf.filters} (checked all ${listOf.total} rows).${extra}`
+      : `Filtered by code: these are ALL ${listOf.matched} rows of ${listOf.source} with ${listOf.filters} `
+        + `(the COMPLETE set of matching rows, out of ${listOf.total}). Rows that do not match were left out on purpose.${extra}`;
+  } else if (listOf) {
+    note = listOf.sent === listOf.total
+      ? `These are ALL ${listOf.total} rows of ${listOf.source} (the COMPLETE set).${extra}`
+      : `These are the first ${listOf.sent} of ${listOf.total} rows of ${listOf.source}.${extra}`;
+  }
   return `${ids}${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
 }
 
@@ -214,9 +279,11 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
   const wantsList = LIST_INTENT.test(question) || LIST_INTENT.test(searchQuery);
   onStatus('Searching your documents…');
   const { chunks, listOf, summaryRows } = await retrieve(searchQuery, wantsList, `${question} ${searchQuery}`);
-  onStatus(listOf
-    ? `Reading all ${listOf.sent} rows of ${listOf.source}…`
-    : `Reading the ${chunks.length} most relevant excerpts…`);
+  onStatus(listOf?.filters
+    ? `Found ${listOf.matched} of ${listOf.total} rows with ${listOf.filters}…`
+    : listOf
+      ? `Reading all ${listOf.sent} rows of ${listOf.source}…`
+      : `Reading the ${chunks.length} most relevant excerpts…`);
 
   const messages = [
     ...recent.flatMap((h) => [
@@ -259,6 +326,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     answer,
     searchQuery,
     listOf,
+    usage: { input: final.usage.input_tokens, output: final.usage.output_tokens }, // tokens for the answer call
     sources: chunks.map((s) => ({
       id: s.id, source: s.source, similarity: round(s.similarity, 3), keyword: round(s.keyword, 2), text: s.text,
     })),
