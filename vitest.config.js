@@ -9,7 +9,7 @@ export default defineConfig({
       INDEX_FILE: path.resolve('tests/fixtures/index.json'),
       AI_PROVIDER: 'Gemini',
       ANTHROPIC_API_KEY: '',
-      GOOGLE_API_KEY: '',
+      GOOGLE_API_KEY: '', s
     },
   },
 });
