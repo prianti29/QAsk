@@ -94,9 +94,30 @@ test('lists the retrieved chunks and the filter that was used', async ({ page })
 
   const sources = page.locator('.msg.bot .sources');
   await expect(sources).toContainText('Filtered by Result = Fail and Priority = High: 2 of 23 rows');
-  await expect(sources.locator('details')).toHaveCount(2);
-  await sources.locator('summary').first().click();
-  await expect(sources.locator('pre').first()).toContainText('Result: Fail');
+  // Collapsed to one line: "Sources: 2 from opencart-login.csv"
+  const list = sources.locator('details.sources-list');
+  await expect(list.locator('> summary')).toHaveText('Sources: 2 from opencart-login.csv');
+  await expect(list).not.toHaveAttribute('open');
+  await expect(list.locator('.chunk').first()).toBeHidden();
+  // One click shows the chunk names, another shows a chunk's text
+  await list.locator('> summary').click();
+  await expect(list.locator('.chunk')).toHaveCount(2);
+  await expect(list.locator('.chunk').first()).toBeVisible();
+  await list.locator('.chunk summary').first().click();
+  await expect(list.locator('.chunk pre').first()).toContainText('Result: Fail');
+});
+
+test('a long source list stays one line until opened', async ({ page }) => {
+  const many = Array.from({ length: 61 }, (_, i) => ({
+    id: `opencart-${i < 23 ? 'login' : 'register'}.csv#TC_${i}`, source: `opencart-${i < 23 ? 'login' : 'register'}.csv`,
+    similarity: null, keyword: null, text: `row ${i}`,
+  }));
+  await mockAsk(page, askStream({ text: 'All 61 test cases …', sources: many }));
+  await askQuestion(page, 'give all test cases');
+
+  const list = page.locator('.msg.bot details.sources-list');
+  await expect(list.locator('> summary')).toHaveText('Sources: 61 from 2 files (opencart-login.csv 23, opencart-register.csv 38)');
+  await expect(page.locator('.msg.bot .chunk').first()).toBeHidden();
 });
 
 test('shows live status updates before the answer starts', async ({ page }) => {
@@ -182,5 +203,7 @@ test('search-only mode uses the real index and needs no API key', async ({ page 
 
   const bot = page.locator('.msg.bot');
   await expect(bot).toContainText('Search-only mode', { timeout: 45_000 });
-  await expect(bot.locator('summary').first()).toContainText('opencart-login.csv#TC_LF_012');
+  // Search-only mode exists to show the chunks, so the list is already open
+  await expect(bot.locator('.chunk summary').first()).toBeVisible();
+  await expect(bot.locator('.chunk summary').first()).toContainText('opencart-login.csv#TC_LF_012');
 });

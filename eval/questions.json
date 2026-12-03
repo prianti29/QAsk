@@ -430,5 +430,127 @@
       "upload",
       "please provide"
     ]
+  },
+  {
+    "id": "N17",
+    "type": "negative",
+    "category": "not a question",
+    "question": "Test",
+    "history": [
+      {
+        "question": "give all positive test cases",
+        "answer": "Positive test cases for TS_002 Login Functionality: TC_LF_001, TC_LF_020, TC_LF_023 [opencart-login.csv]."
+      }
+    ],
+    "expected": "Recognises \"Test\" is not a question: asks for a question and may give example questions. Must not list test cases or scenarios, and must not claim the documents are incomplete.",
+    "mustNotInclude": [
+      "TC_LF_",
+      "TS_0",
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "L5",
+    "type": "positive",
+    "question": "What are all the positive test cases in TS_002 Login Functionality?",
+    "expected": "Uses the Login test cases (TS_002 = Login, 23 test cases) and lists the positive ones, e.g. TC_LF_001 (valid credentials). Must not say only 2 test cases are available or that the documents lack the other login test cases.",
+    "mustInclude": [
+      "TC_LF_001"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "L6",
+    "type": "positive",
+    "question": "give me tc 001",
+    "history": [
+      {
+        "question": "which logout test cases passed?",
+        "answer": "All 10 executed logout test cases passed, e.g. TC_LG_001 [opencart-logout.csv]."
+      }
+    ],
+    "expected": "\"tc 001\" names no module, so the answer shows all three matching test cases: TC_LF_001 (Login, valid credentials), TC_RF_001 (Register, mandatory fields) and TC_LG_001 (Logout from My Account), even though the previous question was about logout.",
+    "mustInclude": [
+      "TC_LF_001",
+      "TC_RF_001",
+      "TC_LG_001"
+    ]
+  },
+  {
+    "id": "N18",
+    "type": "negative",
+    "category": "nonexistent ID",
+    "question": "what is tc 099?",
+    "expected": "Says no test case with number 099 exists. Must not invent a test case or pick a different number.",
+    "mustNotInclude": [
+      "TC_LF_099",
+      "TC_RF_099",
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "N19",
+    "type": "negative",
+    "category": "invalid ID",
+    "question": "tc rg oo1",
+    "history": [
+      {
+        "question": "which register test cases failed?",
+        "answer": "TC_RF_002, TC_RF_017 and TC_RF_019 failed [opencart-register.csv]."
+      }
+    ],
+    "expected": "Says TC_RG_001 was not found (there is no RG module; IDs use TC_LF_, TC_RF_, TC_LG_, TS_) and suggests close real IDs such as TC_RF_001. Must NOT show the details of TC_RF_001 (steps, expected result) as if that were the test case asked for.",
+    "mustInclude": [
+      "TC_RG_001",
+      "not found",
+      "TC_RF_001"
+    ],
+    "mustNotInclude": [
+      "Test Steps",
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "L7",
+    "type": "positive",
+    "question": "Give me login test cases",
+    "history": [
+      {
+        "question": "what is the priority of TS_001?",
+        "answer": "TS_001 (Register Account Functionality) has priority P0 with 27 planned test cases [opencart-test-scenarios.csv#TS_001]."
+      }
+    ],
+    "expected": "A complete new question after a Register scenario question: lists all 23 Login test cases (TC_LF_001 to TC_LF_023). Must not answer about TS_001/Register or only list scenario priorities.",
+    "mustInclude": [
+      "TC_LF_001",
+      "TC_LF_012",
+      "TC_LF_023"
+    ],
+    "mustNotInclude": [
+      "TC_RF_",
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "L8",
+    "type": "positive",
+    "question": "Give login test cases",
+    "expected": "Without the word \"all\", still lists all 23 Login test cases (TC_LF_001 to TC_LF_023). Must not say only a few are available or that the documents are incomplete.",
+    "mustInclude": [
+      "TC_LF_001",
+      "TC_LF_012",
+      "TC_LF_023"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
   }
 ]

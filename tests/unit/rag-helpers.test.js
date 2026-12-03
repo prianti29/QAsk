@@ -3,7 +3,7 @@
 // never calls Claude and needs no API key.
 import { describe, it, expect } from 'vitest';
 import {
-  LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, detectFilters, describeFilters,
+  REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters,
   resultSummary, pickListSources, idCheck,
 } from '../../src/rag.js';
 import { chunksFromSource } from '../../src/vector-store.js';
@@ -18,11 +18,15 @@ describe('LIST_INTENT (when to send every row)', () => {
     'which test cases failed',
     'which tests are not matched with the expected result',
     'show me high priority tests',
+    'Give login test cases',
+    'show register tests',
+    'get logout test cases please',
   ])('matches "%s"', (q) => expect(LIST_INTENT.test(q)).toBe(true));
 
   it.each([
     'What is the expected session timeout?',
     'Who approved this test document?',
+    'show the warning text for TC_LF_005',
   ])('does not match "%s"', (q) => expect(LIST_INTENT.test(q)).toBe(false));
 });
 
@@ -50,6 +54,14 @@ describe('ALL_TEST_CASES ("all ... test cases", with up to two words between)', 
   it('does not match questions without "all"', () => {
     expect(ALL_TEST_CASES.test('give positive test cases')).toBe(false);
   });
+});
+
+describe('NOT_A_QUESTION (answered without search or an AI call)', () => {
+  it.each(['Test', 'test', 'hi', 'Hello!', 'ok', 'thanks', '?', 'testing...'])(
+    'matches "%s"', (q) => expect(NOT_A_QUESTION.test(q)).toBe(true));
+
+  it.each(['test cases for login', 'which tests failed?', 'hi, which login tests failed?'])(
+    'does not match a real question "%s"', (q) => expect(NOT_A_QUESTION.test(q)).toBe(false));
 });
 
 describe('detectFilters', () => {
@@ -137,8 +149,23 @@ describe('pickListSources (which table files a list question is about)', () => {
     expect(await pickListSources('give positive test cases', top)).toEqual(['opencart-login.csv']);
   });
 
+  it("the user's own module beats a wrong ID the rewrite added", async () => {
+    const own = 'Give me login test cases';
+    const rewritten = 'What are the planned test cases and their priorities for the Login module (TS_001)?';
+    expect(await pickListSources(`${own} ${rewritten}`, [], own)).toEqual(['opencart-login.csv']);
+  });
+
   it('picks the file named in the question', async () => {
     expect(await pickListSources('which register test cases failed', [])).toEqual(['opencart-register.csv']);
+  });
+
+  it('uses the test cases OF a scenario for "test cases in TS_002", not the scenario list', async () => {
+    expect(await pickListSources('What are all the positive test cases in TS_002 Login Functionality?', []))
+      .toEqual(['opencart-login.csv']);
+  });
+
+  it('still uses the scenario list for "what is TS_002?"', async () => {
+    expect(await pickListSources('what is TS_002?', [])).toEqual(['opencart-test-scenarios.csv']);
   });
 
   it('picks the file matching an ID prefix', async () => {
@@ -153,6 +180,71 @@ describe('pickListSources (which table files a list question is about)', () => {
       { source: 'opencart-login.csv' },
     ];
     expect(await pickListSources('which tests check the confirmation email', top)).toEqual(['opencart-register.csv']);
+  });
+});
+
+describe('expandShortIds ("tc 001" without the module part)', () => {
+  const ids = async (q) => (await expandShortIds(q)).flatMap((s) => s.rows.map((c) => c.id.split('#')[1])).sort();
+
+  it('finds the matching test case in EVERY sheet', async () => {
+    expect(await ids('give me tc 001')).toEqual(['TC_LF_001', 'TC_LG_001', 'TC_RF_001']);
+  });
+
+  it.each(['TC-1', 'tc_001', 'test case 1', 'TC#001'])('understands "%s"', async (q) => {
+    expect(await ids(q)).toEqual(['TC_LF_001', 'TC_LG_001', 'TC_RF_001']);
+  });
+
+  it('leaves scenario IDs alone ("TS_002" is a full ID, not a short test case ID)', async () => {
+    expect(await expandShortIds('all the test cases for the login functionality (TS_002)')).toEqual([]);
+    expect(await expandShortIds('what is ts 9')).toEqual([]);
+  });
+
+  it('returns no rows for a number nobody uses', async () => {
+    const [s] = await expandShortIds('what is tc 099');
+    expect(s.number).toBe('099');
+    expect(s.rows).toEqual([]);
+  });
+
+  it('ignores full IDs and ordinary numbers', async () => {
+    expect(await expandShortIds('give me TC_LF_001')).toEqual([]);
+    expect(await expandShortIds('what happens after 5 failed login attempts?')).toEqual([]);
+  });
+});
+
+describe('normalizeIds (IDs typed loosely)', () => {
+  it.each([
+    ['tc rg oo1', 'TC_RG_001'],
+    ['give me tc lf 1', 'give me TC_LF_001'],
+    ['TC-LG-003 details', 'TC_LG_003 details'],
+    ['TC_LF_012', 'TC_LF_012'],
+    ['what is ts 9', 'what is TS_009'],
+    ['show scenario 12', 'show TS_012'],
+    ['test cases for TS_002', 'test cases for TS_002'],
+  ])('"%s" -> "%s"', (input, output) => expect(normalizeIds(input)).toBe(output));
+
+  it('leaves ordinary text alone', () => {
+    expect(normalizeIds('tc and 5 more')).toBe('tc and 5 more');
+    expect(normalizeIds('give me tc 001')).toBe('give me tc 001'); // no module code: handled by expandShortIds
+  });
+});
+
+describe('suggestIds (closest real IDs for one that does not exist)', () => {
+  const ids = async (id) => (await suggestIds(id)).map((c) => c.id.split('#')[1]);
+
+  it('suggests the same number in other modules, Register first for "RG"', async () => {
+    expect(await ids('TC_RG_001')).toEqual(['TC_RF_001', 'TC_LG_001', 'TC_LF_001']);
+  });
+
+  it('suggests the nearest numbers in the same module', async () => {
+    expect((await ids('TC_LF_099'))[0]).toBe('TC_LF_004');
+  });
+});
+
+describe('isLookupOnly (the message only asks for IDs)', () => {
+  it.each(['TC_RG_001', 'give me TC_RG_001', 'show TC_LF_099 details please'])(
+    'true for "%s"', (q) => expect(isLookupOnly(q)).toBe(true));
+  it('false when something else is asked too', () => {
+    expect(isLookupOnly('why did TC_RG_001 fail?')).toBe(false);
   });
 });
 
@@ -174,4 +266,12 @@ describe('idCheck (test case IDs checked in code)', () => {
   it('returns nothing when the question has no IDs', async () => {
     expect(await idCheck('which tests failed')).toBe('');
   });
+});
+
+describe('REFERS_BACK (follow-ups that need the earlier conversation)', () => {
+  it.each(['what about register?', 'register?', 'login only', 'and for logout', 'only the failed ones in login'])(
+    'follow-up: "%s"', (q) => expect(REFERS_BACK.test(q)).toBe(true));
+
+  it.each(['Give me login test cases', 'which register test cases failed?', 'show me the logout test cases with high priority'])(
+    'complete question: "%s"', (q) => expect(REFERS_BACK.test(q)).toBe(false));
 });

@@ -76,25 +76,52 @@ function renderMarkdown(el, text) {
   }
 }
 
+// Sources under an answer: one short line that opens into the full list on click,
+// so a 90-row answer doesn't end with 90 lines of chunk names.
 function renderSources(parent, sources, info = {}) {
   const box = document.createElement('div');
   box.className = 'sources';
+
   const notes = [];
   if (info.searchQuery && info.searchQuery !== info.question) notes.push(`Searched for: "${info.searchQuery}"`);
   if (info.listOf?.filters) notes.push(`Filtered by ${info.listOf.filters}: ${info.listOf.matched} of ${info.listOf.total} rows of ${info.listOf.source}`);
   else if (info.listOf) notes.push(`Sent all ${info.listOf.sent} of ${info.listOf.total} rows of ${info.listOf.source}`);
-  box.textContent = (notes.length ? notes.join(' · ') + ' — ' : '') + `Retrieved chunks (${sources.length}):`;
+  if (notes.length) {
+    const note = document.createElement('div');
+    note.className = 'sources-note';
+    note.textContent = notes.join(' · ');
+    box.appendChild(note);
+  }
+  if (!sources.length) {
+    parent.appendChild(box);
+    return;
+  }
+
+  // "23 from opencart-login.csv" or "94 from 4 files"
+  const perFile = new Map();
+  for (const s of sources) perFile.set(s.source, (perFile.get(s.source) || 0) + 1);
+  const list = document.createElement('details');
+  list.className = 'sources-list';
+  const head = document.createElement('summary');
+  head.textContent = perFile.size === 1
+    ? `Sources: ${sources.length} from ${[...perFile.keys()][0]}`
+    : `Sources: ${sources.length} from ${perFile.size} files (${[...perFile].map(([f, n]) => `${f} ${n}`).join(', ')})`;
+  list.appendChild(head);
+  list.open = Boolean(info.open); // search-only mode shows the chunks right away
+
   for (const s of sources) {
     const d = document.createElement('details');
+    d.className = 'chunk';
     const sum = document.createElement('summary');
     sum.textContent = s.similarity == null
-      ? `${s.id}  (full list)`
+      ? s.id
       : `${s.id}  (meaning ${Number(s.similarity).toFixed(3)} · keywords ${Number(s.keyword).toFixed(2)})`;
     const pre = document.createElement('pre');
     pre.textContent = s.text;
     d.append(sum, pre);
-    box.appendChild(d);
+    list.appendChild(d);
   }
+  box.appendChild(list);
   parent.appendChild(box);
 }
 
@@ -140,7 +167,7 @@ form.addEventListener('submit', async (e) => {
       if (!res.ok) throw new Error(data.error);
       loading.remove();
       bot.textContent = 'Search-only mode: these are the closest chunks (no AI answer).';
-      renderSources(bot, data);
+      renderSources(bot, data, { open: true });
       return;
     }
 

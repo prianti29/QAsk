@@ -19,6 +19,10 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px 24px; }
 .sources { margin-top: 10px; font-size: 0.85rem; color: var(--muted); }
 .sources details { margin-top: 4px; }
 .sources summary { cursor: pointer; }
+.sources-note { margin-bottom: 2px; }
+.sources-list > summary { font-weight: 600; }
+.sources-list[open] { max-height: 320px; overflow-y: auto; padding-right: 4px; }
+.sources-list .chunk { margin-left: 14px; }
 .sources pre { white-space: pre-wrap; background: var(--bg); padding: 8px; border-radius: 6px; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .examples button { background: var(--panel); color: var(--text); border: 1px solid var(--border);
