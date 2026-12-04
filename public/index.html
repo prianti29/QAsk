@@ -7,26 +7,53 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <header>
-    <h1>TestDocs GPT</h1>
-    <p>Ask questions about your test plans, requirements and bug reports.</p>
-  </header>
+  <div class="layout">
+    <!-- Chats: a sidebar on wide screens, a drawer on phones -->
+    <aside id="sidebar" class="sidebar" aria-label="Chats">
+      <div class="sidebar-top">
+        <span class="sidebar-name">TestDocs GPT</span>
+        <button type="button" id="sidebar-close" class="icon-btn" aria-label="Close sidebar" title="Close sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+        </button>
+      </div>
+      <button type="button" id="new-chat" class="new-chat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+      <!-- Filled by app.js: saved conversations, grouped by date -->
+      <nav id="chat-list" class="chat-list" aria-label="Previous chats"></nav>
+    </aside>
+    <div id="scrim" class="scrim" hidden></div>
 
-  <main>
-    <div id="chat"></div>
+    <div class="content">
+      <header>
+        <button type="button" id="sidebar-open" class="icon-btn" aria-label="Open sidebar" title="Open sidebar">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2.5"/><path d="M9 4v16"/></svg>
+        </button>
+        <div>
+          <h1>TestDocs GPT</h1>
+          <p>Ask questions about your test plans, requirements and bug reports.</p>
+        </div>
+      </header>
 
-    <!-- Filled by app.js from /api/examples -->
-    <div class="examples" id="examples"></div>
+      <main>
+        <div id="chat"></div>
 
-    <form id="ask-form">
-      <input id="question" placeholder="Ask about your QA docs..." autocomplete="off" required />
-      <label class="toggle"><input type="checkbox" id="search-only" /> Search only (no AI)</label>
-      <button type="submit">Ask</button>
-    </form>
-  </main>
+        <!-- Filled by app.js from /api/examples -->
+        <div class="examples" id="examples"></div>
+
+        <form id="ask-form">
+          <input id="question" placeholder="Ask about your QA docs..." autocomplete="off" required />
+          <label class="toggle"><input type="checkbox" id="search-only" /> Search only (no AI)</label>
+          <button type="submit">Ask</button>
+        </form>
+      </main>
+    </div>
+  </div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>
+  <script src="table-export.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

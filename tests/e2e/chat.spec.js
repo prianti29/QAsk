@@ -91,6 +91,100 @@ test('repairs a table the AI wrote on one line, with a cell over two lines', asy
   await expect(rows.nth(1).locator('td').first()).toHaveText('TC_RF_011');
 });
 
+test('copies an answer table and downloads it as CSV or Excel', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which login tests failed?');
+
+  const copy = page.locator('.table-tools button').first(); // its name changes to "Copied ✓"
+  await expect(page.locator('.table-tools button')).toHaveText(['Copy table', 'Download Excel', 'Download CSV']);
+  await copy.click();
+  await expect(copy).toHaveText('Copied ✓');
+  const pasted = await page.evaluate(() => navigator.clipboard.readText());
+  expect(pasted.split('\r\n')).toEqual([
+    'ID\tTitle\tActual Result',
+    'TC_LF_012\tLockout after 5 attempts\tNo lockout message [opencart-login.csv#TC_LF_012]',
+    'TC_LF_018\tSession timeout\tStill logged in TC_LF_018',
+  ]);
+
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download CSV' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^answer-table-\d{4}-\d{2}-\d{2}-\d{4}\.csv$/);
+  const csv = await (await download.createReadStream()).toArray().then((b) => Buffer.concat(b).toString('utf8'));
+  expect(csv.startsWith('﻿ID,Title,Actual Result\r\n')).toBe(true);
+  expect(csv).toContain('TC_LF_018,Session timeout,Still logged in TC_LF_018');
+
+  const [xlsx] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download Excel' }).click(),
+  ]);
+  expect(xlsx.suggestedFilename()).toMatch(/^answer-table-\d{4}-\d{2}-\d{2}-\d{4}\.xlsx$/);
+  const bytes = Buffer.concat(await (await xlsx.createReadStream()).toArray());
+  expect(bytes.subarray(0, 2).toString()).toBe('PK'); // a zip, as .xlsx files are
+  expect(bytes.toString('utf8')).toContain('<t xml:space="preserve">Lockout after 5 attempts</t>');
+});
+
+test('copies a whole answer as text that keeps headings, numbers and bullets', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  const steps = [
+    'Two test cases cover this:',
+    '',
+    '### 1. From [opencart-logout.csv#TC_LG_003]',
+    '',
+    '**Test Steps:**',
+    '',
+    '1. Close the Browser without Logging out',
+    '2. Open the Browser and navigate the application',
+    '',
+    '---',
+    '',
+    '**Pre-requisites:**',
+    '',
+    '- Open the Application URL (https://demo.opencart.com) in any supported Browser',
+  ].join('\n');
+  await mockAsk(page, askStream({ text: steps, sources: SOURCES }));
+  await askQuestion(page, 'What steps verify a session stays active after closing the browser?');
+
+  const copy = page.locator('.answer-tools button');
+  await expect(copy).toHaveText('Copy answer');
+  await copy.click();
+  await expect(copy).toHaveText('Copied ✓');
+  const pasted = await page.evaluate(() => navigator.clipboard.readText());
+  expect(pasted.replace(/\r\n/g, '\n')).toBe([ // the Windows clipboard turns \n into \r\n
+    'Two test cases cover this:',
+    '',
+    '1. From [opencart-logout.csv#TC_LG_003]',
+    '',
+    'Test Steps:',
+    '',
+    '1. Close the Browser without Logging out',
+    '2. Open the Browser and navigate the application',
+    '',
+    '---',
+    '',
+    'Pre-requisites:',
+    '',
+    '• Open the Application URL (https://demo.opencart.com) in any supported Browser',
+  ].join('\n'));
+});
+
+test('an answer without a table gets only Copy answer', async ({ page }) => {
+  await mockAsk(page, askStream({ text: 'The session times out after **15 minutes**.', sources: SOURCES }));
+  await askQuestion(page, 'what is the session timeout?');
+  await expect(page.locator('.msg.bot strong')).toHaveText('15 minutes');
+  await expect(page.locator('.answer-tools button')).toHaveText('Copy answer');
+  await expect(page.locator('.table-tools')).toHaveCount(0);
+});
+
+test('an answer with a table gets only the table buttons', async ({ page }) => {
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.table-tools button')).toHaveText(['Copy table', 'Download Excel', 'Download CSV']);
+  await expect(page.locator('.answer-tools')).toHaveCount(0);
+});
+
 test('citations stay as text and never become links that leave the page', async ({ page }) => {
   await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
   await askQuestion(page, 'which login tests failed?');
@@ -219,4 +313,171 @@ test('search-only mode uses the real index and needs no API key', async ({ page 
   // Search-only mode exists to show the chunks, so the list is already open
   await expect(bot.locator('.chunk summary').first()).toBeVisible();
   await expect(bot.locator('.chunk summary').first()).toContainText('opencart-login.csv#TC_LF_012');
+});
+
+test('keeps the conversation after a reload, and follow-ups still have history', async ({ page }) => {
+  const bodies = [];
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { onRequest: (b) => bodies.push(b) });
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator('.msg.user')).toHaveText('which login tests failed?');
+  await expect(page.locator('.msg.bot table tbody tr')).toHaveCount(2);
+  await expect(page.locator('.table-tools button')).toHaveText(['Copy table', 'Download Excel', 'Download CSV']);
+  await expect(page.locator('.msg.bot details.sources-list > summary')).toHaveText('Sources: 2 from opencart-login.csv');
+  await expect(page.locator('.msg.bot .loading')).toHaveCount(0);
+
+  await askQuestion(page, 'and from all the sheets?');
+  await expect(page.locator('.msg.bot table')).toHaveCount(2);
+  expect(bodies[1].history).toHaveLength(1);
+  expect(bodies[1].history[0].question).toBe('which login tests failed?');
+});
+
+test('keeps server errors after a reload too', async ({ page }) => {
+  await mockAsk(page, askStream({ error: 'Rate limit reached' }));
+  await askQuestion(page, 'which tests failed?');
+  await expect(page.locator('.msg.bot .error')).toHaveText('Error: Rate limit reached');
+  await page.reload();
+  await expect(page.locator('.msg.bot .error')).toHaveText('Error: Rate limit reached');
+  await expect(page.locator('.answer-tools, .table-tools')).toHaveCount(0);
+});
+
+test('New chat starts an empty conversation, also after a reload', async ({ page }) => {
+  const bodies = [];
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { onRequest: (b) => bodies.push(b) });
+  const newChat = page.getByRole('button', { name: 'New chat' });
+
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await newChat.click();
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+  await expect(page.getByPlaceholder('Ask about your QA docs...')).toBeFocused();
+
+  await page.reload();
+  await expect(page.locator('#examples button')).toHaveCount(4);
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+
+  await askQuestion(page, 'which tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  expect(bodies[1].history).toEqual([]); // the old conversation isn't sent as history
+});
+
+test('New chat keeps the old chat in the sidebar, and it can be opened again', async ({ page }) => {
+  const bodies = [];
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { onRequest: (b) => bodies.push(b) });
+  await expect(page.locator('.chat-empty')).toHaveText('Your chats will appear here.');
+
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await askQuestion(page, 'what is the session timeout?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+
+  // Newest first under "Today", the open chat marked
+  const list = page.locator('#chat-list');
+  await expect(list.locator('.chat-group')).toHaveText(['Today']);
+  await expect(list.locator('.chat-open')).toHaveText(['what is the session timeout?', 'which login tests failed?']);
+  await expect(list.locator('.chat-item').first()).toHaveClass(/current/);
+  await expect(list.locator('[aria-current="page"]')).toHaveText('what is the session timeout?');
+
+  // Open the first chat: its answer comes back, and follow-ups use its history
+  await list.getByRole('button', { name: 'which login tests failed?' }).click();
+  await expect(page.locator('.msg.user')).toHaveText(['which login tests failed?']);
+  await expect(page.locator('.table-tools')).toHaveCount(1);
+  await askQuestion(page, 'and from all the sheets?');
+  await expect(page.locator('.msg.bot table')).toHaveCount(2);
+  expect(bodies.at(-1).history.map((h) => h.question)).toEqual(['which login tests failed?']);
+
+  // After a reload the same chat is open, now at the top because it was used last
+  await page.reload();
+  await expect(page.locator('.msg.user')).toHaveText(['which login tests failed?', 'and from all the sheets?']);
+  await expect(list.locator('.chat-open')).toHaveText(['which login tests failed?', 'what is the session timeout?']);
+});
+
+test('deletes a chat from the sidebar only after confirming', async ({ page }) => {
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await askQuestion(page, 'what is the session timeout?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  const list = page.locator('#chat-list');
+  const deleteFirst = list.getByRole('button', { name: 'Delete chat: which login tests failed?' });
+
+  // Cancel (and Escape) keep it
+  await list.locator('.chat-item').nth(1).hover();
+  await deleteFirst.click();
+  await expect(list.locator('.chat-confirm-text')).toHaveText('Delete this chat?');
+  await list.getByRole('button', { name: 'Cancel' }).click();
+  await expect(list.locator('.chat-open')).toHaveCount(2);
+  await list.locator('.chat-item').nth(1).hover();
+  await deleteFirst.click();
+  await page.keyboard.press('Escape');
+  await expect(list.locator('.chat-open')).toHaveCount(2);
+
+  // Delete removes it; the open chat is untouched
+  await list.locator('.chat-item').nth(1).hover();
+  await deleteFirst.click();
+  await list.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(list.locator('.chat-open')).toHaveText(['what is the session timeout?']);
+  await expect(page.locator('.msg.user')).toHaveText(['what is the session timeout?']);
+
+  // Deleting the open chat leaves an empty new chat
+  await list.getByRole('button', { name: 'Delete chat: what is the session timeout?' }).click();
+  await list.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+  await expect(page.locator('.chat-empty')).toBeVisible();
+  await page.reload();
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+  await expect(page.locator('.chat-empty')).toBeVisible();
+});
+
+test('the sidebar can be closed and stays closed after a reload', async ({ page }) => {
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await expect(page.locator('#sidebar-open')).toBeHidden();
+  await page.getByRole('button', { name: 'Close sidebar' }).click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await page.reload();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await expect(page.locator('#sidebar')).toBeVisible();
+});
+
+test('on a phone the sidebar is a drawer that closes after picking a chat', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 700 });
+  await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }));
+  await askQuestion(page, 'which login tests failed?');
+  await expect(page.locator('.msg.bot table')).toBeVisible();
+  await expect(page.locator('#sidebar')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await expect(page.locator('#sidebar')).toBeVisible();
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await page.locator('#chat-list').getByRole('button', { name: 'which login tests failed?' }).click();
+  await expect(page.locator('#sidebar')).toBeHidden();
+  await expect(page.locator('.msg.user')).toHaveText('which login tests failed?');
+
+  // Tapping outside closes it too
+  await page.getByRole('button', { name: 'Open sidebar' }).click();
+  await page.locator('#scrim').click({ position: { x: 360, y: 300 } });
+  await expect(page.locator('#sidebar')).toBeHidden();
+});
+
+test('a conversation saved before the chat list becomes the first chat', async ({ page }) => {
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('testdocs-gpt.chat.v1', JSON.stringify([
+      { question: 'old question', mode: 'ask', text: 'The old **answer**.', sources: { sources: [] } },
+    ]));
+  });
+  await page.reload();
+  await expect(page.locator('.msg.user')).toHaveText('old question');
+  await expect(page.locator('.msg.bot strong')).toHaveText('answer');
+  await expect(page.locator('#chat-list .chat-open')).toHaveText(['old question']);
+  expect(await page.evaluate(() => localStorage.getItem('testdocs-gpt.chat.v1'))).toBeNull();
 });

@@ -1,14 +1,16 @@
 :root {
   --bg: #f6f7f9; --panel: #fff; --text: #1d2430; --muted: #667085;
   --accent: #3b5bdb; --border: #e3e6ea; --user: #e8edff;
+  --sidebar: #eceef2; --hover: rgb(0 0 0 / 0.06);
 }
 @media (prefers-color-scheme: dark) {
   :root { --bg: #14171c; --panel: #1d2128; --text: #e6e9ee; --muted: #98a2b3;
-          --accent: #7c9bff; --border: #2c323b; --user: #26304a; }
+          --accent: #7c9bff; --border: #2c323b; --user: #26304a;
+          --sidebar: #0f1216; --hover: rgb(255 255 255 / 0.07); }
 }
 * { box-sizing: border-box; }
 body { margin: 0; font-family: system-ui, sans-serif; background: var(--bg); color: var(--text); }
-header { padding: 20px 16px 8px; max-width: 860px; margin: 0 auto; }
+header { padding: 20px 16px 8px; max-width: 860px; margin: 0 auto; display: flex; align-items: flex-start; gap: 10px; }
 header h1 { margin: 0; font-size: 1.5rem; }
 header p { margin: 4px 0 0; color: var(--muted); }
 main { max-width: 860px; margin: 0 auto; padding: 0 16px 24px; }
@@ -44,6 +46,19 @@ form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: v
 .msg.markdown th { background: var(--bg); }
 .msg.markdown code { background: var(--bg); padding: 1px 4px; border-radius: 4px; }
 .msg.markdown .sources { white-space: normal; }
+.msg.markdown a { color: var(--accent); }
+.table-tools { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 12px; }
+.answer-tools { display: flex; gap: 8px; margin-top: 8px; }
+/* Accent-tinted buttons, so they stand out from the panel in light and dark mode */
+.table-tools button, .answer-tools button {
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent);
+  border: 1px solid color-mix(in srgb, var(--accent) 55%, var(--panel));
+  border-radius: 6px; padding: 5px 12px; font-size: 0.85rem; font-weight: 600; cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+.table-tools button:hover, .answer-tools button:hover { background: color-mix(in srgb, var(--accent) 26%, var(--panel)); border-color: var(--accent); }
+.table-tools button:focus-visible, .answer-tools button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.table-tools button:active, .answer-tools button:active { transform: translateY(1px); }
 
 /* Loading indicator shown until the answer starts */
 .msg.thinking { background: none; border-color: transparent; padding-left: 2px; }
@@ -66,3 +81,62 @@ form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: v
   .loading .shimmer { color: var(--muted); background: none; }
 }
 form > button:disabled, #question:disabled { opacity: 0.6; cursor: not-allowed; }
+
+/* ---- Layout: chats sidebar on the left, the conversation on the right ---- */
+.layout { display: flex; min-height: 100vh; }
+.content { flex: 1; min-width: 0; }
+.icon-btn { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+            flex: none; padding: 0; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.icon-btn:hover { background: var(--hover); color: var(--text); }
+.icon-btn svg, .new-chat svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7;
+                               stroke-linecap: round; stroke-linejoin: round; }
+.sidebar button:focus-visible, #sidebar-open:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+.sidebar { width: 272px; flex: none; position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column;
+           gap: 2px; padding: 10px 8px; background: var(--sidebar); border-right: 1px solid var(--border); }
+.sidebar-top { display: flex; align-items: center; justify-content: space-between; padding: 0 0 0 10px; margin-bottom: 6px; }
+.sidebar-name { font-weight: 700; font-size: 1rem; }
+.new-chat { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 8px;
+            background: none; color: var(--text); font: inherit; font-size: 0.92rem; font-weight: 600; cursor: pointer; text-align: left; }
+.new-chat svg { width: 24px; height: 24px; padding: 4px; border-radius: 50%; background: var(--accent); color: #fff; stroke-width: 2.6; }
+.new-chat:hover:not(:disabled) { background: var(--hover); }
+.new-chat:disabled { opacity: 0.5; cursor: default; }
+
+.chat-list { flex: 1; overflow-y: auto; margin-top: 6px; }
+.chat-list.busy { opacity: 0.6; pointer-events: none; }
+.chat-group { margin: 14px 10px 4px; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.chat-item { display: flex; align-items: center; border-radius: 8px; min-height: 36px; }
+.chat-item:hover, .chat-item:focus-within { background: var(--hover); }
+.chat-item.current { background: color-mix(in srgb, var(--accent) 16%, var(--sidebar)); }
+.chat-open { flex: 1; min-width: 0; padding: 8px 10px; background: none; border: 0; color: var(--text); font: inherit;
+             font-size: 0.88rem; text-align: left; cursor: pointer; border-radius: 8px;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.chat-item.current .chat-open { font-weight: 600; }
+.chat-delete { width: 30px; height: 30px; margin-right: 3px; visibility: hidden; }
+.chat-delete svg { width: 17px; height: 17px; }
+.chat-item:hover .chat-delete, .chat-item:focus-within .chat-delete, .chat-item.current .chat-delete { visibility: visible; }
+.chat-delete:hover { color: #d92d20; }
+@media (hover: none) { .chat-delete { visibility: visible; } }
+.chat-item.confirming { gap: 6px; padding: 4px 6px 4px 10px; background: color-mix(in srgb, #d92d20 14%, var(--sidebar)); }
+.chat-confirm-text { flex: 1; font-size: 0.85rem; }
+.chat-confirm-yes, .chat-confirm-no { border: 0; border-radius: 6px; padding: 5px 9px; font: inherit; font-size: 0.8rem;
+                                      font-weight: 600; cursor: pointer; }
+.chat-confirm-yes { background: #d92d20; color: #fff; }
+.chat-confirm-no { background: var(--hover); color: var(--text); }
+.chat-empty { margin: 14px 10px; color: var(--muted); font-size: 0.85rem; }
+
+/* The "open sidebar" button shows only when the sidebar is hidden */
+#sidebar-open { display: none; margin-top: 1px; }
+body.sidebar-collapsed .sidebar { display: none; }
+body.sidebar-collapsed #sidebar-open { display: inline-flex; }
+.scrim { position: fixed; inset: 0; z-index: 20; background: rgb(0 0 0 / 0.45); }
+
+/* Phones and narrow windows: the sidebar slides in over the chat */
+@media (max-width: 800px) {
+  #sidebar-open { display: inline-flex; }
+  body.sidebar-collapsed .sidebar { display: flex; }
+  .sidebar { position: fixed; left: 0; top: 0; bottom: 0; z-index: 30; height: auto; width: min(300px, 86vw);
+             transform: translateX(-100%); visibility: hidden; transition: transform 0.2s ease, visibility 0.2s; }
+  body.drawer-open .sidebar { transform: none; visibility: visible; box-shadow: 0 0 32px rgb(0 0 0 / 0.3); }
+}
+@media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }

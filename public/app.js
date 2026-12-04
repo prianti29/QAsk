@@ -7,7 +7,9 @@ const examplesBox = document.getElementById('examples');
 const EXAMPLES_SHOWN = 4;
 
 // Show a random few of the example questions as buttons
+let lastExamples = null;
 function renderExamples(list) {
+  lastExamples = list;
   const picked = [...list].sort(() => Math.random() - 0.5).slice(0, EXAMPLES_SHOWN);
   examplesBox.replaceChildren(...picked.map((q) => {
     const b = document.createElement('button');
@@ -44,17 +46,103 @@ fetch('/api/examples')
     renderExamples(FALLBACK_EXAMPLES);
   });
 
-function addMessage(cls, text = '') {
+function addMessage(cls, text = '', scroll = true) {
   const div = document.createElement('div');
   div.className = 'msg ' + cls;
   div.textContent = text;
   chat.appendChild(div);
-  div.scrollIntoView({ behavior: 'smooth' });
+  if (scroll) div.scrollIntoView({ behavior: 'smooth' });
   return div;
 }
 
 // Earlier turns, sent with each question so follow-ups ("i want all of them") work.
 const history = [];
+const HISTORY_SENT = 3;
+
+// Conversations are kept in this browser (localStorage), so a reload doesn't clear them,
+// and "New chat" puts the current one in the Chats list instead of deleting it.
+// Each finished turn is saved as data and drawn again with the same code when opened.
+// Storage can be missing or full (private windows, blocked site data): the chat still works.
+const STORE_KEY = 'testdocs-gpt.chats.v1';
+const OLD_STORE_KEY = 'testdocs-gpt.chat.v1'; // one conversation, before the Chats list
+const MAX_CHATS = 30;
+const MAX_TURNS = 50;
+let chats = [];      // [{ id, created, updated, turns: [...] }]
+let current = null;  // the open chat; null for a new chat with no questions yet
+const currentTurns = () => current?.turns ?? [];
+
+function saveChats() {
+  while (true) {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify({ currentId: current?.id ?? null, chats }));
+      return;
+    } catch (err) {
+      if (err.name !== 'QuotaExceededError') return console.warn('Could not save the chats:', err.message);
+      // Storage full: drop the chat used longest ago, or else the open chat's older half
+      const others = chats.filter((c) => c !== current);
+      if (others.length) {
+        const oldest = others.reduce((a, b) => (a.updated <= b.updated ? a : b));
+        chats = chats.filter((c) => c !== oldest);
+      } else if (current && current.turns.length > 1) {
+        current.turns = current.turns.slice(Math.ceil(current.turns.length / 2));
+      } else {
+        return console.warn('Could not save the chats:', err.message);
+      }
+    }
+  }
+}
+
+const validTurns = (list) => (Array.isArray(list) ? list.filter((t) => t && typeof t.question === 'string') : []);
+
+function loadChats() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE_KEY) || 'null');
+    if (saved && Array.isArray(saved.chats)) {
+      chats = saved.chats.filter((c) => c && c.id).map((c) => ({ ...c, turns: validTurns(c.turns) }))
+        .filter((c) => c.turns.length);
+      current = chats.find((c) => c.id === saved.currentId) || null;
+      return;
+    }
+    // The single saved conversation from before becomes the first chat in the list
+    const old = validTurns(JSON.parse(localStorage.getItem(OLD_STORE_KEY) || '[]'));
+    if (old.length) {
+      current = { id: newId(), created: Date.now(), updated: Date.now(), turns: old };
+      chats = [current];
+      saveChats();
+    }
+    localStorage.removeItem(OLD_STORE_KEY);
+  } catch {
+    chats = [];
+    current = null;
+  }
+}
+
+function newId() {
+  return Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+}
+
+// Add a finished turn to the open chat (a new chat is created by its first question)
+function recordTurn(turn) {
+  if (!current) {
+    current = { id: newId(), created: Date.now(), turns: [] };
+    chats.push(current);
+  }
+  current.turns.push(turn);
+  if (current.turns.length > MAX_TURNS) current.turns.shift();
+  current.updated = Date.now();
+  while (chats.length > MAX_CHATS) {
+    const others = chats.filter((c) => c !== current);
+    chats = chats.filter((c) => c !== others.reduce((a, b) => (a.updated <= b.updated ? a : b)));
+  }
+  saveChats();
+  renderChatList();
+}
+
+// Follow-up history: the last few turns that got an answer
+function historyFrom(list) {
+  return list.filter((t) => t.mode === 'ask' && t.text && !t.error)
+    .slice(-HISTORY_SENT).map((t) => ({ question: t.question, answer: t.text }));
+}
 
 // Some models write a whole table on one line ("| ID | Title | | --- | --- | | TC_1 | … |")
 // or break a cell over several lines. Both stop Markdown from seeing a table, so repair them.
@@ -102,6 +190,96 @@ function renderMarkdown(el, text) {
   } else {
     el.textContent = text; // libraries failed to load: show plain text
   }
+}
+
+// "Copy table", "Download Excel" and "Download CSV" under each answer table, for test reports.
+// Added once the answer has finished, because each streamed piece re-renders the tables.
+function flash(button, text) {
+  const original = button.dataset.label || (button.dataset.label = button.textContent);
+  button.textContent = text;
+  clearTimeout(button._flash);
+  button._flash = setTimeout(() => { button.textContent = original; }, 1500);
+}
+
+// Put both HTML (Excel, Word, Jira and email keep the formatting) and plain text on the clipboard
+async function copyRich(html, text, button) {
+  try {
+    if (window.ClipboardItem) {
+      await navigator.clipboard.write([new ClipboardItem({
+        'text/html': new Blob([html], { type: 'text/html' }),
+        'text/plain': new Blob([text], { type: 'text/plain' }),
+      })]);
+    } else {
+      await navigator.clipboard.writeText(text);
+    }
+    flash(button, 'Copied ✓');
+  } catch (err) {
+    console.warn('Could not copy:', err);
+    flash(button, 'Copy failed');
+  }
+}
+
+function copyTable(table, button) {
+  copyRich(table.outerHTML, TableExport.toTsv(TableExport.tableToRows(table)), button);
+}
+
+// "Copy answer" under answers without a table: the whole answer, as it looks, for a
+// report or ticket. Answers with a table get the table buttons instead.
+function addAnswerTools(answer) {
+  if (!window.TableExport || answer.querySelector('table')) return;
+  const bar = document.createElement('div');
+  bar.className = 'answer-tools';
+  const copy = document.createElement('button');
+  copy.type = 'button';
+  copy.textContent = 'Copy answer';
+  copy.addEventListener('click', () => {
+    const clean = answer.cloneNode(true);
+    clean.querySelectorAll('.table-tools').forEach((b) => b.remove());
+    copyRich(clean.innerHTML, TableExport.answerToText(clean), copy);
+  });
+  bar.append(copy);
+  answer.after(bar);
+}
+
+function saveFile(data, type, ext) {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = TableExport.exportFileName(ext);
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function downloadCsv(table) {
+  // The byte-order mark makes Excel read the file as UTF-8 (so "…" and "✓" survive)
+  saveFile('﻿' + TableExport.toCsv(TableExport.tableToRows(table)), 'text/csv;charset=utf-8', 'csv');
+}
+
+function downloadXlsx(table) {
+  saveFile(TableExport.toXlsx(TableExport.tableToRows(table)),
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'xlsx');
+}
+
+function addTableTools(el) {
+  if (!window.TableExport) return;
+  const button = (text, onClick, title) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    if (title) b.title = title;
+    b.addEventListener('click', () => onClick(b));
+    return b;
+  };
+  el.querySelectorAll('table').forEach((table) => {
+    const bar = document.createElement('div');
+    bar.className = 'table-tools';
+    bar.append(
+      button('Copy table', (b) => copyTable(table, b), 'Copy the table, then paste it into Excel or Google Sheets'),
+      button('Download Excel', () => downloadXlsx(table), 'Save as an .xlsx file'),
+      button('Download CSV', () => downloadCsv(table), 'Save as a .csv file'),
+    );
+    table.after(bar);
+  });
 }
 
 // Sources under an answer: one short line that opens into the full list on click,
@@ -178,11 +356,206 @@ function addLoading(parent, text) {
 }
 
 const askButton = form.querySelector('button[type="submit"]');
-function setBusy(busy) {
+const newChatButton = document.getElementById('new-chat');
+const chatList = document.getElementById('chat-list');
+let busy = false;
+function setBusy(value) {
+  busy = value;
   askButton.disabled = busy;
   input.disabled = busy;
+  // Switching chats mid-answer would save the answer into the wrong chat
+  newChatButton.disabled = busy;
+  chatList.classList.toggle('busy', busy);
   if (!busy) input.focus();
 }
+
+// Draw a saved turn again (on page load): same look as when it was first answered
+function renderTurn(t) {
+  addMessage('user', t.question, false);
+  const bot = addMessage('bot', '', false);
+  if (t.failed) {
+    bot.classList.add('error');
+    bot.textContent = 'Error: ' + t.failed;
+    return;
+  }
+  if (t.mode === 'search') {
+    bot.textContent = 'Search-only mode: these are the closest chunks (no AI answer).';
+    renderSources(bot, t.results || [], { open: true });
+    return;
+  }
+  bot.classList.add('markdown');
+  const answer = document.createElement('div');
+  bot.appendChild(answer);
+  if (t.text) renderMarkdown(answer, t.text);
+  if (t.sources) renderSources(bot, t.sources.sources || [], { ...t.sources, question: t.question });
+  finishAnswer(bot, answer, t.text, t.error);
+}
+
+// After an answer: export buttons, or say what went wrong
+function finishAnswer(bot, answer, answerText, error) {
+  if (answerText) {
+    addTableTools(answer);
+    addAnswerTools(answer);
+  }
+  const note = error ? 'Error: ' + error : !answerText ? 'No answer was received. Please try again.' : '';
+  if (note) {
+    // An error from the server, or a stream that ended without any answer
+    // (e.g. a dropped connection): say so instead of leaving an empty bubble.
+    const div = document.createElement('div');
+    div.className = 'error';
+    div.textContent = note;
+    bot.appendChild(div);
+  }
+}
+
+// Show a chat (or an empty new chat when c is null) and make it the one questions go to
+function showChat(c) {
+  current = c;
+  pendingDelete = null;
+  chat.replaceChildren();
+  currentTurns().forEach(renderTurn);
+  history.length = 0;
+  history.push(...historyFrom(currentTurns()));
+  if (chat.lastElementChild) chat.lastElementChild.scrollIntoView({ block: 'end' });
+  saveChats();
+  renderChatList();
+}
+
+const chatTitle = (c) => c.turns[0]?.question || 'Untitled chat';
+
+// "Today", "Yesterday", "Previous 7 days", … by when a chat was last used
+function dateGroup(time, now = new Date()) {
+  const startOfDay = (d) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const days = Math.round((startOfDay(now) - startOfDay(new Date(time))) / 86400000);
+  if (days <= 0) return 'Today';
+  if (days === 1) return 'Yesterday';
+  if (days < 7) return 'Previous 7 days';
+  if (days < 30) return 'Previous 30 days';
+  return 'Older';
+}
+
+const TRASH_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg>';
+let pendingDelete = null; // the chat whose row is asking "Delete?"
+
+function deleteChat(c) {
+  chats = chats.filter((x) => x !== c);
+  pendingDelete = null;
+  if (c === current) showChat(null);
+  else { saveChats(); renderChatList(); }
+}
+
+function button(className, text, onClick) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = className;
+  b.textContent = text;
+  b.addEventListener('click', onClick);
+  return b;
+}
+
+// The sidebar list: grouped by date, newest first. Click a chat to open it;
+// the bin icon asks to confirm in the row itself.
+function renderChatList() {
+  const sorted = [...chats].sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const out = [];
+  let group = null;
+  for (const c of sorted) {
+    const g = dateGroup(c.updated || c.created);
+    if (g !== group) {
+      group = g;
+      const h = document.createElement('h2');
+      h.className = 'chat-group';
+      h.textContent = g;
+      out.push(h);
+    }
+    const row = document.createElement('div');
+    row.className = 'chat-item' + (c === current ? ' current' : '');
+
+    if (c === pendingDelete) {
+      row.classList.add('confirming');
+      const ask = document.createElement('span');
+      ask.className = 'chat-confirm-text';
+      ask.textContent = 'Delete this chat?';
+      const yes = button('chat-confirm-yes', 'Delete', () => deleteChat(c));
+      const no = button('chat-confirm-no', 'Cancel', () => { pendingDelete = null; renderChatList(); });
+      row.append(ask, yes, no);
+      out.push(row);
+      continue;
+    }
+
+    const open = button('chat-open', chatTitle(c), () => {
+      if (busy) return;
+      if (c !== current) showChat(c);
+      closeDrawer();
+      input.focus();
+    });
+    open.title = chatTitle(c);
+    if (c === current) open.setAttribute('aria-current', 'page');
+    const del = button('chat-delete icon-btn', '', () => {
+      if (busy) return;
+      pendingDelete = c;
+      renderChatList();
+      chatList.querySelector('.chat-confirm-no')?.focus();
+    });
+    del.innerHTML = TRASH_ICON;
+    del.title = 'Delete chat';
+    del.setAttribute('aria-label', `Delete chat: ${chatTitle(c)}`);
+    row.append(open, del);
+    out.push(row);
+  }
+  if (!out.length) {
+    const empty = document.createElement('p');
+    empty.className = 'chat-empty';
+    empty.textContent = 'Your chats will appear here.';
+    out.push(empty);
+  }
+  chatList.replaceChildren(...out);
+}
+
+// ---- Sidebar: open/closed on wide screens (remembered), a drawer on phones ----
+const SIDEBAR_KEY = 'testdocs-gpt.sidebar';
+const phone = window.matchMedia('(max-width: 800px)');
+const scrim = document.getElementById('scrim');
+
+function setSidebar(open) {
+  if (phone.matches) {
+    document.body.classList.toggle('drawer-open', open);
+    scrim.hidden = !open;
+    if (open) newChatButton.focus();
+  } else {
+    document.body.classList.toggle('sidebar-collapsed', !open);
+    try { localStorage.setItem(SIDEBAR_KEY, open ? 'open' : 'closed'); } catch { /* not saved: fine */ }
+  }
+}
+function closeDrawer() {
+  if (phone.matches) setSidebar(false);
+}
+try {
+  if (localStorage.getItem(SIDEBAR_KEY) === 'closed') document.body.classList.add('sidebar-collapsed');
+} catch { /* storage blocked: sidebar starts open */ }
+
+document.getElementById('sidebar-open').addEventListener('click', () => setSidebar(true));
+document.getElementById('sidebar-close').addEventListener('click', () => setSidebar(false));
+scrim.addEventListener('click', () => setSidebar(false));
+phone.addEventListener('change', () => { document.body.classList.remove('drawer-open'); scrim.hidden = true; });
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (pendingDelete) { pendingDelete = null; renderChatList(); }
+  else if (document.body.classList.contains('drawer-open')) setSidebar(false);
+});
+
+// New chat: the current one stays in the list
+newChatButton.addEventListener('click', () => {
+  if (busy) return;
+  if (current) showChat(null);
+  if (lastExamples) renderExamples(lastExamples);
+  input.value = '';
+  closeDrawer();
+  input.focus();
+});
+
+loadChats();
+showChat(current);
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -193,9 +566,10 @@ form.addEventListener('submit', async (e) => {
   const bot = addMessage('bot');
   const loading = addLoading(bot, 'Searching your documents…');
   setBusy(true);
+  const turn = { question, mode: searchOnly.checked ? 'search' : 'ask' };
 
   try {
-    if (searchOnly.checked) {
+    if (turn.mode === 'search') {
       const res = await fetch('/api/search', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ question }),
@@ -205,6 +579,7 @@ form.addEventListener('submit', async (e) => {
       loading.remove();
       bot.textContent = 'Search-only mode: these are the closest chunks (no AI answer).';
       renderSources(bot, data, { open: true });
+      turn.results = data;
       return;
     }
 
@@ -216,7 +591,6 @@ form.addEventListener('submit', async (e) => {
     const decoder = new TextDecoder();
     let buffer = '';
     let answerText = '';
-    let failed = false;
     bot.classList.add('markdown');
     const answer = document.createElement('div');
     bot.appendChild(answer);
@@ -236,36 +610,31 @@ form.addEventListener('submit', async (e) => {
           answerText += evt.text;
           renderMarkdown(answer, answerText);
         }
-        if (evt.type === 'sources') renderSources(bot, evt.sources, { ...evt, question });
+        if (evt.type === 'sources') {
+          turn.sources = evt;
+          renderSources(bot, evt.sources, { ...evt, question });
+        }
         if (evt.type === 'error') {
-          failed = true;
+          turn.error = evt.error;
           loading.remove();
-          const err = document.createElement('div');
-          err.className = 'error';
-          err.textContent = 'Error: ' + evt.error;
-          bot.appendChild(err);
         }
       }
       bot.scrollIntoView({ block: 'end' });
     }
     loading.remove();
-    if (!failed && !answerText) {
-      // The stream ended without any answer or error (e.g. a dropped connection):
-      // say so instead of leaving an empty bubble.
-      const empty = document.createElement('div');
-      empty.className = 'error';
-      empty.textContent = 'No answer was received. Please try again.';
-      bot.appendChild(empty);
-    }
-    if (!failed && answerText) {
+    turn.text = answerText;
+    finishAnswer(bot, answer, answerText, turn.error);
+    if (!turn.error && answerText) {
       history.push({ question, answer: answerText });
-      if (history.length > 3) history.shift();
+      if (history.length > HISTORY_SENT) history.shift();
     }
   } catch (err) {
     loading.remove();
     bot.classList.add('error');
     bot.textContent = 'Error: ' + err.message;
+    turn.failed = err.message;
   } finally {
+    recordTurn(turn);
     setBusy(false);
   }
 });
