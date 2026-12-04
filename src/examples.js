@@ -1,9 +1,7 @@
 // Example questions shown as buttons in the web UI.
-//
-// generateExamples() asks the AI model (Claude or Gemini) to write questions that the ingested docs can answer
-// and saves them to data/examples.json. It runs at the end of `npm run ingest`,
-// or on its own with `npm run examples`.
-// loadExamples() reads that file, or returns DEFAULT_EXAMPLES if it doesn't exist yet.
+// generateExamples(): the AI writes questions your docs can answer -> data/examples.json
+//   (runs at the end of `npm run ingest`, or alone with `npm run examples`).
+// loadExamples(): reads that file, or DEFAULT_EXAMPLES if it doesn't exist yet.
 import fs from 'node:fs/promises';
 import { config } from './config.js';
 import { complete, providerName } from './llm.js';
@@ -15,7 +13,7 @@ export const DEFAULT_EXAMPLES = [
   'Which P0 and P1 scenarios have no detailed test cases yet?',
 ];
 
-const MAX_CHUNKS = 40;       // how many chunks Claude sees when writing questions
+const MAX_CHUNKS = 40;       // how many chunks the AI sees when writing questions
 const MAX_CHUNK_CHARS = 600; // trim each chunk so the prompt stays small
 const COUNT = 8;             // how many questions to ask for
 

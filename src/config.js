@@ -18,27 +18,22 @@ export const config = {
   indexFile: process.env.INDEX_FILE || path.join(root, 'data', 'index.json'), // the "vector database" (a JSON file)
   examplesFile: path.join(root, 'data', 'examples.json'), // example questions shown in the web UI
 
-  // Embedding model: runs locally on your PC, free, no API key needed.
-  // It turns text into a list of 384 numbers that capture its meaning.
+  // Runs locally, free: turns text into 384 numbers that capture its meaning.
   embeddingModel: 'Xenova/all-MiniLM-L6-v2',
 
-  // Chunking: documents are split into small overlapping pieces.
   chunkSize: 800,     // characters per chunk
   chunkOverlap: 150,  // characters shared between neighbouring chunks
 
-  // Which AI writes the answers: 'claude' or 'gemini' (see src/llm.js).
-  // If AI_PROVIDER isn't set, Gemini is used when only a Google key is present.
+  // 'claude' or 'gemini'. Unset: Gemini if only a Google key is present.
   aiProvider,
-  // Model for that provider. CLAUDE_MODEL still works for older .env files.
+  // CLAUDE_MODEL still works for older .env files.
   aiModel: process.env.AI_MODEL
     || (aiProvider === 'claude' && process.env.CLAUDE_MODEL)
     || DEFAULT_MODELS[aiProvider],
-  topK: Number(process.env.TOP_K || 3),  // how many chunks to retrieve from the vector database
-  // How chunks are found: 'hybrid' (meaning + keywords, best), 'vector' (meaning only),
-  // or 'keyword' (BM25 words only). Try each with `npm run eval` to compare.
+  topK: Number(process.env.TOP_K || 3),  // chunks per normal question (list questions send every matching row)
+  // 'hybrid' (best), 'vector' or 'keyword'
   searchMode: process.env.SEARCH_MODE || 'hybrid',
   port: Number(process.env.PORT || 3000),
-  // Only this computer can open the app. Every question spends YOUR API credit, so
-  // don't open it to the network (HOST=0.0.0.0) unless you add a login first.
+  // This computer only: every question spends your API credit.
   host: process.env.HOST || '127.0.0.1',
 };

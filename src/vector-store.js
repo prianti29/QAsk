@@ -1,14 +1,7 @@
-// STEP 4 of RAG: STORE + RETRIEVE — a tiny vector database with hybrid search.
-//
-// Real projects use ChromaDB, Pinecone, pgvector, etc. Here we keep it simple:
-// all chunks + their vectors live in one JSON file.
-//
-// Search runs two ways and merges the results (SEARCH_MODE=hybrid, the default):
-//   - vector search:  closest MEANING   (good for paraphrases)
-//   - keyword search: matching WORDS    (good for IDs like TC_LF_003, values like P0)
-// Merging uses Reciprocal Rank Fusion: a chunk gets 1/(60 + rank) points from each
-// list it appears in. Ranks are used instead of raw scores because cosine scores
-// (0–1) and BM25 scores (0–20+) are on different scales.
+// STEP 4 of RAG: STORE + RETRIEVE. All chunks and their vectors live in one JSON file.
+// Hybrid search merges vector (meaning) and keyword (exact words) results with
+// Reciprocal Rank Fusion: 1/(60 + rank) points per list, since the two scores use
+// different scales.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.js';

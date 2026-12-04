@@ -1,12 +1,6 @@
-// KEYWORD SEARCH (BM25) — the classic search-engine algorithm.
-//
-// Meaning-based (vector) search is great at "user blocked after wrong passwords"
-// ≈ "account locked after 5 attempts", but weak at EXACT values: IDs like
-// TC_LF_003, codes like P0, specific words like "approved".
-// BM25 scores a chunk higher when:
-//   - it contains the question's words (more often = better, with diminishing returns)
-//   - those words are RARE across all chunks ("P0" matters more than "test")
-//   - the chunk is short (a match in a short chunk is more focused)
+// KEYWORD SEARCH (BM25): finds EXACT words that vector search misses (TC_LF_003, P0).
+// A chunk scores higher when it has the question's words, those words are rare
+// across all chunks, and the chunk is short.
 
 const STOPWORDS = new Set((
   'a an and are as at be but by can do does for from has have how i if in into is it its ' +

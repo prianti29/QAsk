@@ -4,9 +4,8 @@
 // For every question in eval/questions.json:
 //   1. Ask the app the question (same code path as the web UI).
 //   2. Rule check:  mustInclude texts must all appear, mustNotInclude must not.
-//   3. Judge check: the AI model compares the answer with the "expected" description
-//      (an "LLM-as-judge") — needed for negative questions, where a good answer
-//      is "I don't know" and simple keyword matching isn't enough.
+//   3. Judge check: the AI compares the answer with "expected" (LLM-as-judge),
+//      needed where a good answer is "I don't know".
 // A test passes only when both checks pass. Results go to eval/report.md.
 import fs from 'node:fs/promises';
 import path from 'node:path';

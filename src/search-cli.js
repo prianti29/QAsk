@@ -1,6 +1,5 @@
 // Run with: npm run search "your question"
-// Shows ONLY the retrieval step (no Claude call, no API key needed).
-// Great for learning: see which chunks the search picks and why.
+// Shows ONLY the retrieval step (no AI call, no API key needed).
 //   similarity = meaning match (cosine, 0–1)   keyword = word match (BM25, 0 = no shared words)
 // Compare modes:  $env:SEARCH_MODE="vector"; npm run search "..."
 import { search } from './vector-store.js';

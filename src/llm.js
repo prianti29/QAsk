@@ -1,13 +1,5 @@
-// One place that talks to the AI model, so the rest of the app doesn't care
-// which provider writes the answers.
-//
-// Pick the provider in .env:
-//   AI_PROVIDER=claude   -> Anthropic Claude (needs ANTHROPIC_API_KEY)
-//   AI_PROVIDER=gemini   -> Google Gemini   (needs GOOGLE_API_KEY)
-// and the model with AI_MODEL (e.g. claude-haiku-5-5 or gemini-2.5-flash).
-//
-// Messages use one simple shape for both providers:
-//   [{ role: 'user' | 'assistant', content: 'text' }]
+// The only file that talks to the AI (Claude or Gemini, set by AI_PROVIDER in .env).
+// Messages use one shape for both: [{ role: 'user' | 'assistant', content: 'text' }]
 import { config } from './config.js';
 
 // "effort" = how much the model thinks before answering.

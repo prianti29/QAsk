@@ -1,5 +1,5 @@
 // End-to-end tests for the chat page.
-// The server and search are real; the Claude answer (/api/ask) is mocked with
+// The server and search are real; the AI answer (/api/ask) is mocked with
 // page.route(), so these tests are free, need no API key and always behave the same.
 import { test, expect } from '@playwright/test';
 

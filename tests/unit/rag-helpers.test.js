@@ -1,6 +1,6 @@
 // Tests for the code-side logic in rag.js: list mode, filters, exact counts, file
 // picking and the ID check. Uses tests/fixtures/index.json (see vitest.config.js),
-// never calls Claude and needs no API key.
+// never calls the AI and needs no API key.
 import { describe, it, expect } from 'vitest';
 import {
   REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters,

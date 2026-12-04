@@ -25,7 +25,7 @@ examplesBox.addEventListener('click', (e) => {
   form.requestSubmit();
 });
 
-// Used if the server can't send examples (e.g. it is an older version without /api/examples)
+// Used if the server can't send examples
 const FALLBACK_EXAMPLES = [
   'Which test cases check invalid login credentials?',
   'What happens after 5 failed login attempts?',
@@ -56,7 +56,7 @@ function addMessage(cls, text = '') {
 // Earlier turns, sent with each question so follow-ups ("i want all of them") work.
 const history = [];
 
-// Render Claude's Markdown (tables, lists, bold) as HTML. DOMPurify strips anything
+// Render the AI's Markdown (tables, lists, bold) as HTML. DOMPurify strips anything
 // unsafe, because the text comes from an AI and from your documents.
 function renderMarkdown(el, text) {
   if (window.marked && window.DOMPurify) {

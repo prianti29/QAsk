@@ -1,5 +1,5 @@
 # Runs the unit and end-to-end tests on every push and pull request.
-# No API key is needed: the E2E tests mock the Claude answer, and `npm run ingest`
+# No API key is needed: the E2E tests mock the AI answer, and `npm run ingest`
 # skips the example-question step when no AI API key is set.
 name: Tests
 

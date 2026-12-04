@@ -1,46 +1,41 @@
-// STEP 5 of RAG: GENERATE — give the AI model (Claude or Gemini, see llm.js)
-// the retrieved chunks and the question.
-//
-// The model only sees the chunks we found, so it answers from YOUR documents,
-// and we ask it to cite the chunk ids it used.
-//
-// Two extra steps make it behave like a real chat:
-//   A. FOLLOW-UPS: "i want all test cases" after a question about login only makes
-//      sense with the conversation. Claude first rewrites it into a standalone
-//      question ("List all login page test cases") which is then used for search.
-//   B. LIST QUESTIONS: "give me / list / all ..." needs EVERY matching row, not just
-//      the top TOP_K chunks. We find the document the question is about and send
-//      all of its chunks (up to LIST_MAX).
+// STEP 5 of RAG: GENERATE. ask() turns a question into an answer:
+//   1. Answered in code, no AI call: greetings ("test", "hi") and IDs that don't exist.
+//   2. IDs are cleaned up ("tc rg oo1" -> TC_RG_001); "tc 001" finds that row in every sheet.
+//   3. Follow-ups ("only the failed ones") are rewritten into a full question.
+//   4. Search. List questions ("all", "give login test cases", "which failed") get every
+//      matching row of the right sheet(s), filtered by Result/Priority in code.
+//   5. The AI (Claude or Gemini, see llm.js) answers from those rows only and cites them.
 import { complete, streamText, providerName } from './llm.js';
 import { search, chunksFromSource, listSources } from './vector-store.js';
 
-const KEYWORD_EXTRAS = 3; // exact-word matches added when a list question fits no table
-const LIST_MAX = 100;    // most chunks sent for a "list all" question (all 61 test cases fit)
-// "from all the sheets", "across modules", "overall", "in total" -> every table file, not one
+const KEYWORD_EXTRAS = 3; // exact-word matches added when a list question fits no sheet
+const LIST_MAX = 100;    // most rows sent for one list question (all 61 test cases fit)
+const HISTORY_TURNS = 3; // earlier question/answer pairs kept for follow-ups
+
+// ---- What the question asks for ---------------------------------------------
+// "from all the sheets", "across modules", "overall", "in total" -> every sheet
 const ALL_SOURCES_INTENT = new RegExp('\\b(' + [
   '(all|every|each|both)\\s+(of\\s+)?(the\\s+)?(sheets?|tabs?|modules?|files?|documents?|areas?|sections?|features?)',
   'across', 'overall', 'in\\s+total', 'altogether', 'everything', 'whole\\s+(document|sheet|project)',
 ].join('|') + ')\\b', 'i');
-// "all test cases", "all positive test cases", "all the negative tests": every test-case
-// table, unless the question names one ("all login test cases" -> login only).
+// "all (positive) test cases": every test case sheet, unless one is named ("all login test cases")
 const ALL_TEST_CASES = /\ball\s+(of\s+)?(the\s+)?([a-z-]+\s+){0,2}(test\s*cases?|tests)\b/i;
-// Result/status words: for these, only tables that have a Result column are relevant
+// Result/status words: only sheets with a Result column can answer these
 const RESULT_WORDS = /\b(fail(ed|ing|s)?|pass(ed|ing|es)?|blocked|status|results?|mismatch(ed|es)?|match(ed|es|ing)?|differ|executed|priority|priorities)\b/i;
-// Words that point back to the earlier conversation ("only the failed ones", "what about those")
+// Follow-ups that need the earlier conversation: "only the failed ones", "what about
+// register?", or just one or two words ("login only")
 const REFERS_BACK = /\b(them|those|these|it|its|that|this|they|their|ones?|more|also|only|same|other|another|again|instead|rest|previous|above|earlier)\b|^\s*(and|or|but|what about|how about|same for|for|in)\b|^\s*\S+(\s+\S+)?\s*\??\s*$/i;
-const HISTORY_TURNS = 3;  // previous question/answer pairs kept for follow-ups
-// Questions that need EVERY row of a document, not just the closest few:
-// lists ("all", "give me", "give login test cases"), counts ("how many"), and
-// result/status checks ("failed", "passed", "not matched", "differ"), which compare every row.
+// List questions need EVERY matching row, not just the TOP_K closest chunks: lists,
+// counts ("how many") and result checks ("failed", "not matched"), which compare all rows.
 const LIST_INTENT = new RegExp('\\b(' + [
   'all', 'every', 'each', 'list', 'entire', 'complete', 'full', 'whole', 'how many', 'give me', 'show me',
-  // "give/show/get ... test cases": asking for several, even without "all" or "me"
+  // "give login test cases": a verb + plural asks for several, without "all" or "me"
   '(give|show|get|display|provide|fetch|send|need|want)\\b[^.?!]*\\b(test\\s*cases|tests|scenarios|cases)',
   'fail(ed|ing|s)?', 'pass(ed|ing|es)?', 'blocked', 'status', 'results?', 'priority', 'priorities', 'high', 'medium', 'low',
   'mismatch(ed|es)?', '(not|n.t|un)\\s*match(ed|es|ing)?', 'match(ed|es|ing)?', 'differ(s|ent|ence)?', 'compare[ds]?',
 ].join('|') + ')\\b', 'i');
 
-// Greetings, test pings and one-word replies are not questions about the documents.
+// Greetings, test pings and one-word replies: answered in code with example questions
 const NOT_A_QUESTION = new RegExp('^\\s*(' + [
   'test(ing)?', 'hi+', 'hello', 'hey', 'yo', 'ok(ay)?', 'k', 'thanks?', 'thank you', 'thx', 'yes', 'no', 'cool',
   'good( morning| afternoon| evening)?', 'bye', 'hmm+', '\\?+', '\\.+',
@@ -73,7 +68,8 @@ If the latest message asks for a new kind of test case without naming a module (
 Keep every test case or scenario ID exactly as the user wrote it. Never correct, complete or replace an ID (TC_RG_001 stays TC_RG_001).
 Reply with only the question.`;
 
-// A. Turn a follow-up into a standalone question (only when there is history).
+// ---- Follow-ups -------------------------------------------------------------
+// "only the failed ones" -> "Which login test cases failed?" (only with history)
 async function standaloneQuestion(question, history) {
   if (!history.length) return question;
   const convo = history
@@ -88,38 +84,32 @@ async function standaloneQuestion(question, history) {
   return text || question;
 }
 
-// B. Pick the chunks to send to Claude.
-// wantsList: the user's own words OR the rewritten question ask for a full list
-// (the rewrite sometimes drops "all", so both are checked).
-// Words in a file name that identify its topic: "opencart-test-scenarios.csv" -> ["scenario"].
+// ---- Which sheet(s) a list question is about --------------------------------
+// Topic words of a file name: "opencart-test-scenarios.csv" -> ["scenario"]
 const GENERIC_NAME_WORDS = new Set(['opencart', 'test', 'tests', 'case', 'cases', 'csv', 'md', 'txt', 'pdf', 'doc', 'docs']);
 const stem = (w) => w.toLowerCase().replace(/s$/, '');
 const nameWords = (source) =>
   source.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !GENERIC_NAME_WORDS.has(w)).map(stem);
 
-// Table files a text names by a word of their file name ("login" -> opencart-login.csv)
+// Sheets named in the text: "login" -> opencart-login.csv
 async function namedTables(text) {
   const tables = (await listSources()).filter((s) => s.endsWith('.csv'));
   const words = new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem));
   return tables.filter((s) => nameWords(s).some((w) => words.has(w)));
 }
 
-// Which table documents (CSV files, one row per chunk) is a list question about?
 // text = the user's words + the rewritten question; own = the user's words only.
-//  1. files whose name matches a word in the question ("login" -> opencart-login.csv)
-//  2. otherwise the table file that most of the top search results come from
+// The first rule that finds something wins.
 async function pickListSources(text, top, own = '') {
   const tables = (await listSources()).filter((s) => s.endsWith('.csv'));
 
-  // A module the USER named beats anything the rewrite added (e.g. a wrong TS_001):
-  // "Give me login test cases" -> opencart-login.csv, whatever the rewrite says.
+  // 0a. A module the USER named beats anything the rewrite added (e.g. a wrong TS_001)
   if (own && !ALL_SOURCES_INTENT.test(own)) {
     const ownNamed = await namedTables(own);
     if (ownNamed.length) return ownNamed;
   }
 
-  // 0. "all the sheets / across modules / overall": every table. For result questions
-  //    keep only tables that have a Result column (test cases, not the scenario list).
+  // 0b. "all the sheets / across / overall": every sheet (with a Result column, for result questions)
   if (ALL_SOURCES_INTENT.test(text)) {
     if (!RESULT_WORDS.test(text)) return tables;
     const withResults = [];
@@ -129,15 +119,14 @@ async function pickListSources(text, top, own = '') {
     return withResults.length ? withResults : tables;
   }
 
-  // Tables of test cases (rows with a "Test Case ID"), as opposed to e.g. the scenario list
+  // Test case sheets (rows with a "Test Case ID"), as opposed to the scenario list
   const caseTables = [];
   for (const s of tables) {
     if ((await chunksFromSource(s)).some((c) => /^Test Case ID:/m.test(c.text))) caseTables.push(s);
   }
   const aboutCases = /\btest\s*cases?\b|\btests\b/i.test(text);
 
-  // 1a. "test cases in TS_002": a scenario ID, but the question wants its TEST CASES ->
-  //     the test-case files whose rows belong to that scenario ("Test Scenario: TS_002 ...")
+  // 1a. "test cases in TS_002": the sheets whose rows belong to that scenario
   const ids = [...new Set((text.match(ID_PATTERN) || []).map((id) => id.toUpperCase()))];
   if (ids.length && aboutCases) {
     const linked = [];
@@ -149,7 +138,7 @@ async function pickListSources(text, top, own = '') {
     if (linked.length) return linked;
   }
 
-  // 1b. IDs in the question ("TC_LF_099") -> the files whose rows use that ID prefix
+  // 1b. IDs ("TC_LF_099") -> the sheets that use that ID prefix
   const prefixes = [...new Set(ids.map((id) => id.replace(/\d+$/, '')))];
   if (prefixes.length) {
     const byId = [];
@@ -160,15 +149,14 @@ async function pickListSources(text, top, own = '') {
     if (byId.length) return byId;
   }
 
-  // 1c. files whose name matches a word in the question ("login" -> opencart-login.csv)
+  // 1c. a sheet named in the question (or the rewrite)
   const named = await namedTables(text);
   if (named.length) return named;
 
-  // 2. "all positive test cases" with no file named -> every test-case table
+  // 2. "all positive test cases", no sheet named -> every test case sheet
   if (ALL_TEST_CASES.test(text) && caseTables.length) return aboutCases ? caseTables : tables;
 
-  // 3. Otherwise: the table most search results come from (test-case tables only
-  //    when the question asks about test cases)
+  // 3. The sheet most search results come from (only test case sheets if asked about test cases)
   const allowed = aboutCases && caseTables.length ? new Set(caseTables) : new Set(tables);
   const votes = new Map();
   top.forEach((c, i) => {
@@ -178,11 +166,9 @@ async function pickListSources(text, top, own = '') {
   return best ? [best[0]] : [];
 }
 
-// text = the user's words + the rewritten question (used to spot file names).
 // ---- Filtering rows in code -------------------------------------------------
-// "failed test cases from all sheets" doesn't need all 61 rows: the code keeps only
-// rows whose Result / Priority match the question, so Claude reads 8 rows, not 61.
-// Faster, cheaper, and nothing to overlook.
+// "failed test cases from all sheets": the code keeps only rows whose Result / Priority
+// match, so the AI reads 8 rows, not 61. Faster, cheaper, nothing to overlook.
 const fieldValue = (text, name) => (text.match(new RegExp(`^${name}: *(.+)$`, 'm')) || [])[1]?.trim();
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
@@ -194,12 +180,11 @@ const RESULT_WORDS_FOR = {
 };
 // "not matched / mismatch / differ" = every result except Pass
 const MISMATCH_WORDS = /\b(mismatch(ed|es)?|(not|n.t|un)\s*match(ed|es|ing)?|differ(s|ent|ence)?)\b/i;
-// Only filter by result when the question is about test cases or runs. This keeps
-// "What happens after 5 failed login attempts?" (a question about behaviour) unfiltered.
+// Filter by result only for questions about tests or runs, so "What happens after
+// 5 failed login attempts?" (about behaviour) is not filtered
 const RESULT_CONTEXT = /\b(tests?|cases?|results?|status|sheets?|tabs?|modules?|runs?|executed|tc_\w+)\b/i;
 
-// Returns [{ field, values:Set }] (AND between fields, OR within a field), using only
-// values that really occur in these rows.
+// -> [{ field, values: Set }]: AND between fields, OR within one; only values found in the rows
 function detectFilters(text, rows) {
   const filters = [];
   const valuesOf = (name) => new Set(rows.map((r) => fieldValue(r.text, name)).filter(Boolean));
@@ -224,15 +209,17 @@ function detectFilters(text, rows) {
 const describeFilters = (filters) =>
   filters.map((f) => `${f.field} = ${[...f.values].join(' or ')}`).join(' and ');
 
+// ---- Search -----------------------------------------------------------------
+// Normal question: the TOP_K closest chunks. List question: every matching row of the
+// chosen sheet(s), plus the top results from other documents (e.g. the overview).
 async function retrieve(query, wantsList, text = query, own = '') {
   const top = await search(query);
   if (!wantsList || !top.length) return { chunks: top, listOf: null };
 
   const sources = await pickListSources(text, top, own);
   if (!sources.length) {
-    // No table fits (e.g. "payment test cases": there are none). Add the best exact-word
-    // matches too, so a rare word that only appears in one row (TS_024 "Recurring
-    // Payments") is still seen, and the answer can say what DOES exist.
+    // No sheet fits ("payment test cases": none exist). Add exact-word matches, so a rare
+    // word in one row (TS_024 "Recurring Payments") is seen and the answer can say what exists.
     const seen = new Set(top.map((c) => c.id));
     const wordHits = (await search(query, KEYWORD_EXTRAS, 'keyword')).filter((c) => c.keyword > 0 && !seen.has(c.id));
     return { chunks: [...top, ...wordHits], listOf: null };
@@ -245,15 +232,13 @@ async function retrieve(query, wantsList, text = query, own = '') {
     ? rows.filter((r) => filters.every((f) => f.values.has(fieldValue(r.text, f.field))))
     : rows;
 
-  // Keep the search scores for rows that were also in the top results, and add the
-  // top results from OTHER documents (e.g. the overview) as extra context.
+  // Keep search scores where a row was also a top result; add top results from other documents
   const scored = new Map(top.map((c) => [c.id, c]));
   const sent = matched.slice(0, LIST_MAX).map((c) => scored.get(c.id) || c);
   const extras = top.filter((c) => !sources.includes(c.source));
   return {
     chunks: [...sent, ...extras],
-    // Exact counts cover ALL rows of the chosen files (so "18 of 23 passed" is still
-    // known after filtering), but never the extra context from other documents.
+    // Counts cover ALL rows of the chosen sheets ("18 of 23 passed" survives filtering)
     summaryRows: rows,
     listOf: {
       source: sources.join(' + '),
@@ -266,9 +251,9 @@ async function retrieve(query, wantsList, text = query, own = '') {
   };
 }
 
-// Count rows by their Result and Priority values in code. LLMs can miscount when
-// scanning many rows, so for full lists we hand Claude exact numbers and IDs
-// instead of asking it to count. Includes Result x Priority (e.g. "Fail + High").
+// ---- Exact counts -----------------------------------------------------------
+// AI models miscount long lists, so the code counts Result, Priority and Result + Priority
+// (per sheet too) and hands the AI exact numbers and IDs.
 const SUMMARY_FIELDS = ['Result', 'Priority'];
 
 function resultSummary(chunks) {
@@ -286,7 +271,6 @@ function resultSummary(chunks) {
     if (values.length === 2) keys.push(`Result ${values[0][1]} + Priority ${values[1][1]}`);
     for (const key of keys) {
       add(multiFile ? `ALL FILES · ${key}` : key, id);
-      // When several files are listed, also count per file, so per-sheet numbers are exact too
       if (multiFile) add(`${c.source} · ${key}`, id);
     }
   }
@@ -295,8 +279,9 @@ function resultSummary(chunks) {
   return `<result_summary note="Computed exactly by code from the Result and Priority columns of every row below. Use these counts and IDs.">\n${lines.join('\n')}\n</result_summary>\n\n`;
 }
 
-// Check test case / scenario IDs named in the question against the whole index, in
-// code. "Give me TC_LF_099" then gets a definite "does not exist" instead of a guess.
+// ---- Test case and scenario IDs ---------------------------------------------
+// IDs in the question are checked against every document in code, so "TC_LF_099"
+// gets a definite "does not exist" (with the closest real IDs) instead of a guess.
 const ID_PATTERN = /\b(?:TC|TS)_(?:[A-Z]+_)?\d+\b/gi;
 
 async function idCheck(text) {
@@ -319,10 +304,8 @@ async function idCheck(text) {
   return `<id_check note="Checked by code against every document. This is definite.">\n${lines.join('\n')}\n</id_check>\n\n`;
 }
 
-// Short test case IDs without the module part: "tc 001", "TC-1", "test case 5".
-// "tc 001" fits TC_LF_001 (Login), TC_RF_001 (Register) and TC_LG_001 (Logout), so the code
-// finds them ALL instead of letting search pick one sheet.
-// (Scenario IDs have no module part, so "ts 2" is simply TS_002: see normalizeIds.)
+// Test case IDs without the module part ("tc 001", "TC-1", "test case 5") match one row in
+// EVERY sheet: TC_LF_001, TC_RF_001, TC_LG_001. Scenario IDs have no module part ("ts 2" = TS_002).
 const SHORT_ID = /\b(tc|test\s*case)[\s_#-]*(\d{1,4})\b/gi;
 
 async function expandShortIds(text) {
@@ -338,12 +321,11 @@ async function expandShortIds(text) {
   });
 }
 
-// IDs typed loosely: "tc rg oo1", "tc-lf-1", "TC LF 001" -> TC_RG_001, TC_LF_001, TC_LF_001.
-// The letter "o" in the number is read as zero. Common short words are not module codes.
+// Loosely typed IDs: "tc rg oo1" -> TC_RG_001 ("o" read as zero), "tc-lf-1" -> TC_LF_001
 const LOOSE_ID = /\b(tc|ts)[\s_-]*([a-z]{2,3})[\s_-]*([0-9o]*\d[0-9o]*)\b/gi;
 const NOT_MODULE_CODES = new Set(['and', 'for', 'the', 'all', 'of', 'in', 'to', 'is', 'are', 'id', 'no', 'nr', 'num']);
 
-// Scenario IDs typed loosely: "ts 2", "ts-02", "scenario 12" -> TS_002, TS_002, TS_012
+// "ts 2", "ts-02", "scenario 12" -> TS_002, TS_002, TS_012
 const LOOSE_SCENARIO_ID = /\b(?:ts|scenario)[\s_#-]*(\d{1,3})\b/gi;
 
 function normalizeIds(text) {
@@ -362,9 +344,8 @@ const moduleName = (source) => {
 };
 const rowTitle = (c) => fieldValue(c.text, 'Test Case Title') || fieldValue(c.text, 'Test Scenario Description') || '';
 
-// For an ID that doesn't exist: the closest real ones. Same number in other modules
-// first (ranked by how many letters of the module code match), then the nearest
-// numbers with the same prefix. "TC_RG_001" -> TC_RF_001 (Register), TC_LG_001 (Logout)...
+// Closest real IDs for one that doesn't exist: the same number in other modules first
+// (TC_RG_001 -> TC_RF_001 Register), then the nearest numbers in the same module.
 async function suggestIds(id, max = 3) {
   const [, kind, code, num] = id.toUpperCase().match(/^(TC|TS)_(?:([A-Z]+)_)?(\d+)$/) || [];
   if (!kind) return [];
@@ -385,14 +366,14 @@ async function suggestIds(id, max = 3) {
   return scored.sort((a, b) => b.score - a.score).slice(0, max).map((s) => s.c);
 }
 
-// "TC_RG_001", "give me tc rg oo1", "show TC_LF_099 details": only an ID lookup, nothing else asked.
+// True when the message only asks for IDs: "TC_RG_001", "show TC_LF_099 details"
 const LOOKUP_FILLER = /\b(give|me|show|find|get|open|display|tell|what|is|are|the|a|an|details?|info(rmation)?|of|for|about|test|cases?|tc|steps?|please|pls|id|ids)\b|[?.!,:]/gi;
 const isLookupOnly = (text) => !text.replace(ID_PATTERN, ' ').replace(LOOKUP_FILLER, ' ').trim();
 
+// "TC_RG_001 was not found … Did you mean …", written in code (no AI call)
 async function notFoundReply(missing) {
-  // ID prefix -> module, e.g. TC_LF_ -> Login (overview sections etc. have no ID)
-  const prefixModule = new Map();
-  const prefixIds = new Map(); // prefix -> its IDs, for the range ("TC_LF_001 to TC_LF_023")
+  const prefixModule = new Map(); // TC_LF_ -> Login (overview sections have no ID)
+  const prefixIds = new Map(); // TC_LF_ -> its IDs, for "TC_LF_001 to TC_LF_023"
   for (const c of (await Promise.all((await listSources()).map(chunksFromSource))).flat()) {
     const key = c.id.split('#')[1].toUpperCase();
     if (!/^(TC|TS)_/.test(key)) continue;
@@ -418,6 +399,8 @@ async function notFoundReply(missing) {
   return { text: parts.join('\n\n'), sources: (await Promise.all(missing.map((id) => suggestIds(id)))).flat() };
 }
 
+// ---- Prompt and answer ------------------------------------------------------
+// The note on <documents> tells the AI whether it sees ALL matching rows or a sample.
 function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
   const docs = chunks
     .map((c) => `<document id="${c.id}">\n${c.text}\n</document>`)
@@ -438,20 +421,16 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
   return `${ids}${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
 }
 
-// Streams the answer. onText(textPiece) is called as the model writes.
-// history: earlier turns [{ question, answer }], oldest first.
-// Returns { answer, sources, searchQuery, listOf }.
-// onStatus(text) reports progress ("Searching your documents…") before the answer starts.
+// Answers a question, streaming it: onText(piece) as the AI writes, onStatus(text) for
+// progress before that ("Searching your documents…"). history: [{ question, answer }].
+// Returns { answer, searchQuery, listOf, usage, sources }.
 export async function ask(question, onText = () => {}, history = [], onStatus = () => {}) {
-  // "test", "hi", "ok"...: not a question. Answer here, without searching or an AI call.
   if (NOT_A_QUESTION.test(question)) {
     onText(NOT_A_QUESTION_REPLY);
     return { answer: NOT_A_QUESTION_REPLY, searchQuery: question, listOf: null, usage: { input: 0, output: 0 }, sources: [] };
   }
-  // "tc rg oo1" -> "TC_RG_001", so every later step sees a proper ID
-  question = normalizeIds(question);
-  // Only asking for IDs that don't exist: answer here with suggestions. No guessing
-  // by the AI (it might show a similar test case as if it were the one asked for).
+  question = normalizeIds(question); // "tc rg oo1" -> "TC_RG_001"
+  // Only IDs that don't exist: reply in code, so the AI can't show a similar test case instead
   const askedIds = [...new Set((question.match(ID_PATTERN) || []).map((s) => s.toUpperCase()))];
   if (askedIds.length && isLookupOnly(question)) {
     const knownIds = new Set((await Promise.all((await listSources()).map(chunksFromSource))).flat()
@@ -472,8 +451,8 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
   let searchQuery;
   let retrieved;
   if (shortRows.length) {
-    // "give me tc 001": send exactly the matching rows from every sheet. No rewrite,
-    // so an earlier question about one module can't narrow it to that module.
+    // "tc 001": exactly the matching rows of every sheet. No rewrite, so an earlier
+    // question about one module can't narrow it down.
     const fullIds = shortRows.map((c) => c.id.split('#')[1]);
     searchQuery = `${question} (${fullIds.join(', ')})`;
     onStatus('Searching your documents…');
@@ -491,8 +470,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
       },
     };
   } else {
-    // A question that names its own module and doesn't point back ("them", "those",
-    // "only") is already complete: rewriting it could only add mistakes.
+    // Names its own module and doesn't point back: complete, so a rewrite could only add mistakes
     const selfContained = (await namedTables(question)).length > 0 && !REFERS_BACK.test(question);
     if (recent.length && !selfContained) onStatus('Understanding your follow-up question…');
     searchQuery = selfContained ? question : await standaloneQuestion(question, recent);
@@ -501,7 +479,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     retrieved = await retrieve(searchQuery, wantsList, `${question} ${searchQuery}`, question);
   }
   const { chunks, listOf, summaryRows } = retrieved;
-  // Short IDs that match nothing ("tc 099") get a definite note too
+  // "tc 099" matches nothing: tell the AI so
   const missingShort = shortIds.filter((s) => !s.rows.length)
     .map((s) => `- "${s.phrase}": no test case or scenario ID ends with the number ${s.number}.`);
   onStatus(listOf?.filters
@@ -524,8 +502,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     system: SYSTEM_PROMPT,
     messages,
     maxTokens: 16000,
-    // Simple Q&A: low effort is fast and cheap. List questions reason over many rows
-    // (filtering, counting, comparing), so they get a bit more thinking.
+    // Low is fast and cheap; list questions compare many rows, so they think a bit more
     effort: listOf ? 'medium' : 'low',
     onText,
   });
@@ -549,5 +526,5 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
   };
 }
 
-// Internal helpers, exported for the unit tests in tests/unit.
+// Internal helpers, exported for tests/unit
 export { REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, buildPrompt };

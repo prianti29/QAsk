@@ -61,10 +61,7 @@ export function csvToRecords(csv) {
   });
 }
 
-// Small CSV parser that follows the standard format (RFC 4180), the same one
-// Excel and Google Sheets use when you download as CSV:
-// - a cell in "double quotes" may contain commas and line breaks
-// - "" inside a quoted cell means one " character
+// Standard CSV (RFC 4180): quoted cells may hold commas and line breaks; "" is one ".
 export function parseCsv(input) {
   const text = input.replace(/^﻿/, ''); // drop the Excel byte-order mark
   const rows = [];
