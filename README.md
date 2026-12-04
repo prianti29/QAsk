@@ -127,7 +127,8 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `TOP_K` | `.env` | `3` (`.env.example` sets 5) | How many chunks are sent to the AI per question |
 | `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
 | `PORT` | `.env` | `3000` | Web server port |
-| `HOST` | `.env` | `127.0.0.1` | Only this computer can open the app. Don't set `0.0.0.0` (whole network) unless you add a login, because every question spends your API credit |
+| `HOST` | `.env` | `127.0.0.1` | Only this computer can open the app. `0.0.0.0` opens it to your whole network: set `APP_PASSWORD` too, because every question spends your API credit |
+| `APP_PASSWORD` | `.env` / Vercel | — (no password) | The page asks for it once (kept in that browser) before search or answers work |
 | `chunkSize` / `chunkOverlap` | `src/config.js` | 800 / 150 characters | How free-text documents are split (CSV rows are never split) |
 | `embeddingModel` | `src/config.js` | `Xenova/all-MiniLM-L6-v2` | Local embedding model |
 
@@ -189,12 +190,34 @@ Any CSV whose **first row is the column headers** works, so you can add more tab
 
 ---
 
+## Deploy to Vercel
+
+The repo is ready for Vercel: `vercel.json` builds the search index from `docs/` during the deploy, serves `public/` as the page and runs the API as one function (`api/index.js`).
+
+1. Push the repo to GitHub.
+2. In Vercel: **Add New → Project**, import the repo and keep the settings it shows (they come from `vercel.json`).
+3. Under **Environment Variables** add:
+   | Name | Value |
+   |---|---|
+   | `AI_PROVIDER` | `gemini` |
+   | `AI_MODEL` | `gemini-2.5-flash` |
+   | `GOOGLE_API_KEY` | your Gemini key |
+   | `APP_PASSWORD` | a password you choose (the site is public, so always set one) |
+4. Click **Deploy**. Every push to `main` deploys again.
+
+Notes: the first question after a quiet period is slower (the function starts and loads the embedding model). After changing `docs/`, just push; the index is rebuilt on deploy. Example questions come from the committed `data/examples.json` (run `npm run examples` locally to refresh them).
+
+---
+
 ## Project structure
 
 ```
 ├── docs/                 ← documents that get indexed (OpenCart test cases)
 ├── src/                  ← the app (see the table at the top)
 ├── public/               ← chat web page (index.html, app.js, style.css)
+├── api/index.js          ← Vercel entry: serves the app in src/app.js
+├── scripts/              ← vercel-build.js (index + page scripts on deploy)
+├── vercel.json           ← Vercel build and function settings
 ├── data/
 │   ├── examples.json     ← example questions for the UI (committed)
 │   └── index.json        ← vector index, rebuilt by ingest (git-ignored)

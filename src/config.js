@@ -36,4 +36,6 @@ export const config = {
   port: Number(process.env.PORT || 3000),
   // This computer only: every question spends your API credit.
   host: process.env.HOST || '127.0.0.1',
+  // When set, the page asks for this password before search or answers work
+  appPassword: process.env.APP_PASSWORD || '',
 };

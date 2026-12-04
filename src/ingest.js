@@ -42,6 +42,8 @@ console.log(`\n\n4) Saved index to ${config.indexFile}`);
 // Optional, needs an AI key. The index is already saved, so a failure here is harmless.
 console.log('\n5) Writing example questions for the web UI...');
 try {
+  // On Vercel, keep the committed data/examples.json instead of spending an AI call per deploy
+  if (process.env.VERCEL) throw new Error('Vercel build, kept data/examples.json');
   const questions = await generateExamples(chunks);
   console.log(`  Saved ${questions.length} questions to ${config.examplesFile}`);
 } catch (err) {

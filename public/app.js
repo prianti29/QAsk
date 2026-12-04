@@ -557,6 +557,23 @@ newChatButton.addEventListener('click', () => {
 loadChats();
 showChat(current);
 
+// POST as JSON. If the server has a password (APP_PASSWORD), ask for it once,
+// keep it in this browser and try again.
+const PASSWORD_KEY = 'testdocs-password';
+async function post(url, body) {
+  for (let attempt = 0; ; attempt++) {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-app-password': localStorage.getItem(PASSWORD_KEY) || '' },
+      body: JSON.stringify(body),
+    });
+    if (res.status !== 401) return res;
+    const password = window.prompt(attempt ? 'Wrong password. Try again:' : 'This app needs a password:');
+    if (!password) throw new Error('A password is needed to use this app.');
+    localStorage.setItem(PASSWORD_KEY, password);
+  }
+}
+
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const question = input.value.trim();
@@ -570,10 +587,7 @@ form.addEventListener('submit', async (e) => {
 
   try {
     if (turn.mode === 'search') {
-      const res = await fetch('/api/search', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ question }),
-      });
+      const res = await post('/api/search', { question });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       loading.remove();
@@ -583,10 +597,7 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    const res = await fetch('/api/ask', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ question, history }),
-    });
+    const res = await post('/api/ask', { question, history });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';

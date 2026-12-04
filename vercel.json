@@ -1,0 +1,13 @@
+{
+  "framework": null,
+  "buildCommand": "npm run vercel-build",
+  "outputDirectory": "public",
+  "rewrites": [{ "source": "/api/(.*)", "destination": "/api" }],
+  "functions": {
+    "api/index.js": {
+      "maxDuration": 120,
+      "includeFiles": "{data/**,.cache/**,node_modules/onnxruntime-common/**,node_modules/onnxruntime-node/package.json,node_modules/onnxruntime-node/dist/**,node_modules/onnxruntime-node/bin/napi-v6/linux/x64/**}",
+      "excludeFiles": "node_modules/onnxruntime-node/bin/napi-v6/{darwin,win32,linux/arm64}/**"
+    }
+  }
+}
