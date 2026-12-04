@@ -26,6 +26,8 @@ export const config = {
 
   // 'claude' or 'gemini'. Unset: Gemini if only a Google key is present.
   aiProvider,
+  // Tried when Gemini's main model stays busy (AI_FALLBACK_MODEL= turns it off)
+  aiFallbackModel: process.env.AI_FALLBACK_MODEL ?? (aiProvider === 'gemini' ? 'gemini-2.5-flash-lite' : ''),
   // CLAUDE_MODEL still works for older .env files.
   aiModel: process.env.AI_MODEL
     || (aiProvider === 'claude' && process.env.CLAUDE_MODEL)

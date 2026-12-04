@@ -9,8 +9,11 @@ const GEMINI_THINKING = { low: 'LOW', medium: 'MEDIUM', high: 'HIGH' };
 const GEMINI_THINKING_ROOM = 4000;
 // Busy servers (HTTP 429/503) are usually fine a little later. The free Gemini tier
 // allows only ~15 requests a minute and says how long to wait ("retry in 53s").
+// After two busy errors, Gemini switches to its lighter model (AI_FALLBACK_MODEL).
 const RETRIES = 3;
 const MAX_WAIT_MS = 65_000;
+const STREAM_MAX_WAIT_MS = 20_000; // a person is waiting for a streamed answer
+const FALLBACK_AFTER = 2;
 
 export const providerName = () => (config.aiProvider === 'gemini' ? 'Gemini' : 'Claude');
 export const keyName = () => (config.aiProvider === 'gemini' ? 'GOOGLE_API_KEY' : 'ANTHROPIC_API_KEY');
@@ -34,25 +37,29 @@ async function gemini() {
   return geminiClient;
 }
 
-const busy = (err) => /\b(429|503|overloaded|high demand|UNAVAILABLE|RESOURCE_EXHAUSTED)\b/i.test(String(err?.message ?? err));
-async function withRetry(fn) {
+export const isBusyError = (err) => /\b(429|503|overloaded|high demand|UNAVAILABLE|RESOURCE_EXHAUSTED)\b/i.test(String(err?.message ?? err));
+const fallbackModel = () => (config.aiFallbackModel && config.aiFallbackModel !== config.aiModel ? config.aiFallbackModel : null);
+const modelFor = (attempt) => (attempt >= FALLBACK_AFTER && fallbackModel()) || config.aiModel;
+
+// fn(model, attempt) runs again while the server is busy
+async function withRetry(fn, maxWaitMs = MAX_WAIT_MS) {
   for (let attempt = 0; ; attempt++) {
     try {
-      return await fn();
+      return await fn(modelFor(attempt), attempt);
     } catch (err) {
-      if (attempt >= RETRIES || !busy(err)) throw err;
+      if (attempt >= RETRIES || !isBusyError(err)) throw err;
       // Wait as long as the server asks, else 2 s, 4 s, 6 s
       const asked = String(err?.message ?? '').match(/retry(?:Delay"?\s*:\s*"| in )(\d+(?:\.\d+)?)s/i);
-      const waitMs = asked ? Math.min(MAX_WAIT_MS, Number(asked[1]) * 1000 + 1000) : 2000 * (attempt + 1);
+      const waitMs = asked ? Math.min(maxWaitMs, Number(asked[1]) * 1000 + 1000) : 2000 * (attempt + 1);
       if (waitMs > 5000) console.warn(`  (rate limit: waiting ${Math.round(waitMs / 1000)} s, then retrying)`);
       await new Promise((r) => setTimeout(r, waitMs));
     }
   }
 }
 
-function geminiRequest({ system, messages, maxTokens, effort }) {
+function geminiRequest(model, { system, messages, maxTokens, effort }) {
   return {
-    model: config.aiModel,
+    model,
     contents: messages.map((m) => ({
       role: m.role === 'assistant' ? 'model' : 'user', // Gemini calls the assistant "model"
       parts: [{ text: m.content }],
@@ -71,12 +78,12 @@ const BLOCKED = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'R
 export async function complete({ system, messages, maxTokens = 1000, effort = 'low' }) {
   if (config.aiProvider === 'gemini') {
     const ai = await gemini();
-    const res = await withRetry(() => ai.models.generateContent(geminiRequest({ system, messages, maxTokens, effort })));
+    const res = await withRetry((model) => ai.models.generateContent(geminiRequest(model, { system, messages, maxTokens, effort })));
     return (res.text ?? '').trim();
   }
   const client = await claude();
-  const msg = await withRetry(() => client.beta.messages.create({
-    model: config.aiModel,
+  const msg = await withRetry((model) => client.beta.messages.create({
+    model,
     max_tokens: maxTokens,
     output_config: { effort },
     // If the main model declines a request, the API retries on a fallback model automatically.
@@ -89,48 +96,45 @@ export async function complete({ system, messages, maxTokens = 1000, effort = 'l
 }
 
 // Ask and receive the reply piece by piece: onText(piece) is called as words arrive.
-// Returns { text, refused }.
-export async function streamText({ system, messages, maxTokens = 16000, effort = 'low', onText = () => {} }) {
+// If the server gets busy, even mid-answer, the whole answer starts again: onRetry() is
+// called first, so the caller can clear what was shown. Returns { text, refused }.
+export async function streamText({ system, messages, maxTokens = 16000, effort = 'low', onText = () => {}, onRetry = () => {} }) {
   let text = '';
-
-  if (config.aiProvider === 'gemini') {
-    const ai = await gemini();
-    // Retry only the connection: once words have been shown, a retry would repeat them.
-    const stream = await withRetry(() => ai.models.generateContentStream(geminiRequest({ system, messages, maxTokens, effort })));
-    let finish = null;
-    for await (const chunk of stream) {
-      const piece = chunk.text;
-      if (piece) {
-        text += piece;
-        onText(piece);
-      }
-      finish = chunk.candidates?.[0]?.finishReason ?? finish;
+  return withRetry(async (model, attempt) => {
+    if (attempt > 0) {
+      text = '';
+      onRetry({ attempt, model });
     }
-    return {
-      text,
-      refused: BLOCKED.has(finish) || (!text && finish == null),
+    const add = (piece) => {
+      text += piece;
+      onText(piece);
     };
-  }
 
-  const client = await claude();
-  const stream = client.beta.messages.stream({
-    model: config.aiModel,
-    max_tokens: maxTokens,
-    output_config: { effort },
-    betas: ['server-side-fallback-2026-07-01'],
-    fallbacks: 'default',
-    system,
-    messages,
-  });
-  for await (const event of stream) {
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') {
-      text += event.delta.text;
-      onText(event.delta.text);
+    if (config.aiProvider === 'gemini') {
+      const ai = await gemini();
+      const stream = await ai.models.generateContentStream(geminiRequest(model, { system, messages, maxTokens, effort }));
+      let finish = null;
+      for await (const chunk of stream) {
+        if (chunk.text) add(chunk.text);
+        finish = chunk.candidates?.[0]?.finishReason ?? finish;
+      }
+      return { text, refused: BLOCKED.has(finish) || (!text && finish == null) };
     }
-  }
-  const final = await stream.finalMessage();
-  return {
-    text,
-    refused: final.stop_reason === 'refusal',
-  };
+
+    const client = await claude();
+    const stream = client.beta.messages.stream({
+      model,
+      max_tokens: maxTokens,
+      output_config: { effort },
+      betas: ['server-side-fallback-2026-07-01'],
+      fallbacks: 'default',
+      system,
+      messages,
+    });
+    for await (const event of stream) {
+      if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') add(event.delta.text);
+    }
+    const final = await stream.finalMessage();
+    return { text, refused: final.stop_reason === 'refusal' };
+  }, STREAM_MAX_WAIT_MS);
 }

@@ -581,7 +581,7 @@ form.addEventListener('submit', async (e) => {
   input.value = '';
   addMessage('user', question);
   const bot = addMessage('bot');
-  const loading = addLoading(bot, 'Searching your documents…');
+  let loading = addLoading(bot, 'Searching your documents…');
   setBusy(true);
   const turn = { question, mode: searchOnly.checked ? 'search' : 'ask' };
 
@@ -616,6 +616,14 @@ form.addEventListener('submit', async (e) => {
         if (!line) continue;
         const evt = JSON.parse(line);
         if (evt.type === 'status' && !answerText) loading.set(evt.status);
+        if (evt.type === 'restart') {
+          // The AI was busy and starts the answer again: drop the half-written one
+          answerText = '';
+          answer.innerHTML = '';
+          loading.remove();
+          loading = addLoading(bot, evt.status);
+          bot.insertBefore(bot.lastChild, answer); // the indicator goes where the answer starts
+        }
         if (evt.type === 'text') {
           if (!answerText) loading.remove(); // first words arrived: hide the indicator
           answerText += evt.text;

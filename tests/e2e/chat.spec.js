@@ -284,6 +284,23 @@ test('sends the previous turn as history for a follow-up question', async ({ pag
   expect(bodies[1].history[0].answer).toContain('TC_LF_012');
 });
 
+test('drops the half-written answer when the AI was busy and starts again', async ({ page }) => {
+  const body = [
+    { type: 'text', text: '| ID | Title |\n|---|---|\n| TC_LF_001 [opencart-login.csv#TC_' },
+    { type: 'restart', status: 'Gemini is busy, trying again…' },
+    { type: 'text', text: 'There are **2** failed test cases.' },
+    { type: 'sources', sources: SOURCES, listOf: null },
+  ].map((e) => JSON.stringify(e)).join('\n') + '\n';
+  await mockAsk(page, body);
+  await askQuestion(page, 'give all positive test cases');
+
+  const bot = page.locator('.msg.bot');
+  await expect(bot.locator('strong')).toHaveText('2');
+  await expect(bot).not.toContainText('TC_LF_001');
+  await expect(bot.locator('table')).toHaveCount(0);
+  await expect(bot.locator('.loading')).toHaveCount(0);
+});
+
 test('shows a server error instead of an empty bubble', async ({ page }) => {
   await mockAsk(page, askStream({ error: 'Could not resolve authentication method' }));
   await askQuestion(page, 'which tests failed?');

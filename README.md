@@ -124,6 +124,7 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `ANTHROPIC_API_KEY` | `.env` | — | Your Claude API key (for `AI_PROVIDER=claude`) |
 | `GOOGLE_API_KEY` | `.env` | — | Your Gemini API key (for `AI_PROVIDER=gemini`) |
 | `AI_MODEL` | `.env` | `claude-haiku-5-5` / `gemini-2.5-flash` | Model for the chosen provider (the old `CLAUDE_MODEL` still works for Claude) |
+| `AI_FALLBACK_MODEL` | `.env` / Vercel | `gemini-2.5-flash-lite` (Gemini only) | Used after two busy (429/503) errors; the answer starts again. Empty turns it off |
 | `TOP_K` | `.env` | `3` (`.env.example` sets 5) | How many chunks are sent to the AI per question |
 | `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
 | `PORT` | `.env` | `3000` | Web server port |

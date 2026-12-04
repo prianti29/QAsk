@@ -435,7 +435,7 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
 // Answers a question, streaming it: onText(piece) as the AI writes, onStatus(text) for
 // progress before that ("Searching your documents…"). history: [{ question, answer }].
 // Returns { answer, searchQuery, listOf, sources }.
-export async function ask(question, onText = () => {}, history = [], onStatus = () => {}) {
+export async function ask(question, onText = () => {}, history = [], onStatus = () => {}, onRetry = () => {}) {
   if (NOT_A_QUESTION.test(question)) {
     onText(NOT_A_QUESTION_REPLY);
     return { answer: NOT_A_QUESTION_REPLY, searchQuery: question, listOf: null, sources: [] };
@@ -516,6 +516,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     // Low is fast and cheap; list questions compare many rows, so they think a bit more
     effort: listOf ? 'medium' : 'low',
     onText,
+    onRetry,
   });
 
   let answer = result.text;

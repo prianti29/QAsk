@@ -6,7 +6,7 @@ import { config } from './config.js';
 import { ask } from './rag.js';
 import { search } from './vector-store.js';
 import { loadExamples } from './examples.js';
-import { keyName, providerName } from './llm.js';
+import { keyName, providerName, isBusyError } from './llm.js';
 
 const app = express();
 app.use(express.json());
@@ -61,9 +61,15 @@ app.post('/api/ask', requirePassword, async (req, res) => {
       (text) => send({ type: 'text', text }),
       history,
       (status) => send({ type: 'status', status }), // progress shown while waiting
+      // The AI was busy: the page clears the half-written answer, which starts again
+      () => send({ type: 'restart', status: `${providerName()} is busy, trying again…` }),
     );
     send({ type: 'sources', sources, searchQuery, listOf });
   } catch (err) {
+    if (isBusyError(err)) {
+      send({ type: 'error', error: `${providerName()} is very busy right now (high demand at the AI provider). Please try again in a minute.` });
+      return res.end();
+    }
     const hint = /authentication|API key not valid|API_KEY_INVALID/i.test(err.message)
       ? ` — add a valid ${keyName()} to your .env file and restart (or tick "Search only").`
       : /model/i.test(err.message) && /not found|invalid|format/i.test(err.message)
