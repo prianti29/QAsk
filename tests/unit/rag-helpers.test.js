@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters,
-  resultSummary, pickListSources, idCheck,
+  resultSummary, pickListSources, idCheck, isFilterOnly,
 } from '../../src/rag.js';
 import { chunksFromSource } from '../../src/vector-store.js';
 
@@ -133,6 +133,12 @@ describe('pickListSources (which table files a list question is about)', () => {
 
   it('uses every test-case file (not the scenario list) for "all positive test cases"', async () => {
     const sources = await pickListSources('give all positive test cases', []);
+    expect(sources.sort()).toEqual(['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv']);
+  });
+
+  it('uses every test-case file when only a priority or result is given', async () => {
+    const top = [{ source: 'opencart-register.csv' }, { source: 'opencart-register.csv' }];
+    const sources = await pickListSources('give me medium priority test cases', top);
     expect(sources.sort()).toEqual(['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv']);
   });
 
@@ -274,4 +280,15 @@ describe('REFERS_BACK (follow-ups that need the earlier conversation)', () => {
 
   it.each(['Give me login test cases', 'which register test cases failed?', 'show me the logout test cases with high priority'])(
     'complete question: "%s"', (q) => expect(REFERS_BACK.test(q)).toBe(false));
+});
+
+describe('isFilterOnly (a priority/result with no topic)', () => {
+  it('is true for questions that only say which rows', () => {
+    expect(isFilterOnly('give me medium priority test cases')).toBe(true);
+    expect(isFilterOnly('Which test cases failed?')).toBe(true);
+  });
+  it('is false when a topic is named', () => {
+    expect(isFilterOnly('high priority forgotten password test cases')).toBe(false);
+    expect(isFilterOnly('medium priority login test cases')).toBe(false);
+  });
 });

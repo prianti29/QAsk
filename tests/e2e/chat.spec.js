@@ -57,12 +57,14 @@ test('shows a loading indicator and disables Ask while waiting', async ({ page }
   const loading = page.locator('.msg.bot .loading');
   await expect(loading).toBeVisible();
   await expect(loading).toContainText('Searching your documents');
-  await expect(loading.locator('.dots i')).toHaveCount(3);
+  await expect(loading.locator('.doc-search svg')).toBeVisible();
+  await expect(page.locator('.msg.bot.thinking')).toHaveCount(1); // no bubble while thinking
   await expect(page.getByRole('button', { name: 'Ask' })).toBeDisabled();
 
   // When the answer arrives the indicator goes away and the form is usable again
   await expect(page.locator('.msg.bot table')).toBeVisible();
   await expect(loading).toHaveCount(0);
+  await expect(page.locator('.msg.bot.thinking')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Ask' })).toBeEnabled();
   await expect(page.getByPlaceholder('Ask about your QA docs...')).toBeFocused();
 });
@@ -76,6 +78,17 @@ test('renders the answer table from Markdown', async ({ page }) => {
   await expect(table.locator('tbody tr')).toHaveCount(2);
   await expect(table.locator('tbody tr').first().locator('td').first()).toHaveText('TC_LF_012');
   await expect(page.locator('.msg.bot strong')).toHaveText('2'); // **2** became bold
+});
+
+test('repairs a table the AI wrote on one line, with a cell over two lines', async ({ page }) => {
+  const squashed = 'Medium priority:\n\n| ID | Title | Actual Result | | :x | :--- | :--- | '
+    + '| TC_RF_002 | Confirmation email | 1. No email\n2. Spam checked | | TC_RF_011 | Invalid phone | As expected |';
+  await mockAsk(page, askStream({ text: squashed, sources: SOURCES }));
+  await askQuestion(page, 'give me medium priority test cases');
+  const rows = page.locator('.msg.bot table tbody tr');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).locator('td').nth(2)).toContainText('2. Spam checked');
+  await expect(rows.nth(1).locator('td').first()).toHaveText('TC_RF_011');
 });
 
 test('citations stay as text and never become links that leave the page', async ({ page }) => {

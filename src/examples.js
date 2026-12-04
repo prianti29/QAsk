@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import { config } from './config.js';
 import { complete, providerName } from './llm.js';
 
-export const DEFAULT_EXAMPLES = [
+const DEFAULT_EXAMPLES = [
   'Which test cases check invalid login credentials?',
   'What happens after 5 failed login attempts?',
   'What warning messages show when registering with empty fields?',

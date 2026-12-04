@@ -89,7 +89,7 @@ export async function complete({ system, messages, maxTokens = 1000, effort = 'l
 }
 
 // Ask and receive the reply piece by piece: onText(piece) is called as words arrive.
-// Returns { text, usage: { input, output }, refused }.
+// Returns { text, refused }.
 export async function streamText({ system, messages, maxTokens = 16000, effort = 'low', onText = () => {} }) {
   let text = '';
 
@@ -97,7 +97,6 @@ export async function streamText({ system, messages, maxTokens = 16000, effort =
     const ai = await gemini();
     // Retry only the connection: once words have been shown, a retry would repeat them.
     const stream = await withRetry(() => ai.models.generateContentStream(geminiRequest({ system, messages, maxTokens, effort })));
-    let usage = {};
     let finish = null;
     for await (const chunk of stream) {
       const piece = chunk.text;
@@ -105,12 +104,10 @@ export async function streamText({ system, messages, maxTokens = 16000, effort =
         text += piece;
         onText(piece);
       }
-      if (chunk.usageMetadata) usage = chunk.usageMetadata;
       finish = chunk.candidates?.[0]?.finishReason ?? finish;
     }
     return {
       text,
-      usage: { input: usage.promptTokenCount ?? null, output: usage.candidatesTokenCount ?? null },
       refused: BLOCKED.has(finish) || (!text && finish == null),
     };
   }
@@ -134,7 +131,6 @@ export async function streamText({ system, messages, maxTokens = 16000, effort =
   const final = await stream.finalMessage();
   return {
     text,
-    usage: { input: final.usage.input_tokens, output: final.usage.output_tokens },
     refused: final.stop_reason === 'refusal',
   };
 }

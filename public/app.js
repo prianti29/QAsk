@@ -56,11 +56,39 @@ function addMessage(cls, text = '') {
 // Earlier turns, sent with each question so follow-ups ("i want all of them") work.
 const history = [];
 
+// Some models write a whole table on one line ("| ID | Title | | --- | --- | | TC_1 | … |")
+// or break a cell over several lines. Both stop Markdown from seeing a table, so repair them.
+function fixTables(text) {
+  // A line inside a table that doesn't start with "|" continues the cell above
+  const lines = [];
+  for (const line of text.split('\n')) {
+    const prev = lines[lines.length - 1];
+    if (prev && prev.trimStart().startsWith('|') && !prev.trimEnd().endsWith('|') && line.trim() && !line.trimStart().startsWith('|')) {
+      lines[lines.length - 1] = prev + '<br>' + line.trim();
+    } else lines.push(line);
+  }
+  return lines.map((line, i) => {
+    const t = line.trim();
+    if (!t.startsWith('|') || lines[i - 1]?.trimStart().startsWith('|')) return line;
+    const cells = t.split('|').slice(1); // [cell, cell, ..., ''] when the line ends with "|"
+    const n = cells.findIndex((c) => !c.trim()); // header width: cells before the first empty one
+    if (n < 1 || cells.length <= n + 2) return line; // a normal single row
+    const rows = [];
+    for (let k = 0; k + n <= cells.length; k += n + 1) {
+      if (k > 0 && cells[k - 1].trim()) return line; // rows must be joined by "| |": not a squashed table
+      rows.push(cells.slice(k, k + n));
+    }
+    if (rows.length < 2) return line;
+    rows[1] = rows[1].map(() => ' --- '); // the separator row (models sometimes garble it)
+    return rows.map((r) => '|' + r.join('|') + '|').join('\n');
+  }).join('\n');
+}
+
 // Render the AI's Markdown (tables, lists, bold) as HTML. DOMPurify strips anything
 // unsafe, because the text comes from an AI and from your documents.
 function renderMarkdown(el, text) {
   if (window.marked && window.DOMPurify) {
-    el.innerHTML = DOMPurify.sanitize(marked.parse(text));
+    el.innerHTML = DOMPurify.sanitize(marked.parse(fixTables(text)));
     // Citations like [TC_LF_001](opencart-login.csv#TC_LF_001) are not real pages:
     // turn non-web links into plain text so a click doesn't leave the chat.
     el.querySelectorAll('a').forEach((a) => {
@@ -125,19 +153,28 @@ function renderSources(parent, sources, info = {}) {
   parent.appendChild(box);
 }
 
-// Loading indicator shown inside the answer bubble until the first words arrive.
+// "Thinking" line until the first words arrive: a magnifier scanning a page and shimmering status,
+// with no bubble around it (the bubble appears with the answer).
+const DOC_SEARCH = '<svg viewBox="0 0 24 24" aria-hidden="true">'
+  + '<path class="page" d="M5 2.5h9l4 4V20a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 20V4a1.5 1.5 0 0 1 1-1.5zM14 2.5V7h4M7.5 10h6M7.5 13.5h4"/>'
+  + '<g class="lens"><circle cx="15.5" cy="15.5" r="3.2"/><path d="m18 18 3 3"/></g></svg>';
 function addLoading(parent, text) {
   const box = document.createElement('div');
   box.className = 'loading';
   box.setAttribute('role', 'status');
-  const dots = document.createElement('span');
-  dots.className = 'dots';
-  dots.innerHTML = '<i></i><i></i><i></i>';
+  const icon = document.createElement('span');
+  icon.className = 'doc-search';
+  icon.innerHTML = DOC_SEARCH;
   const label = document.createElement('span');
+  label.className = 'shimmer';
   label.textContent = text;
-  box.append(dots, label);
+  box.append(icon, label);
   parent.appendChild(box);
-  return { set: (t) => { label.textContent = t; }, remove: () => box.remove() };
+  parent.classList.add('thinking');
+  return {
+    set: (t) => { label.textContent = t; },
+    remove: () => { box.remove(); parent.classList.remove('thinking'); },
+  };
 }
 
 const askButton = form.querySelector('button[type="submit"]');

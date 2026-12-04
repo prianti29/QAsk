@@ -46,13 +46,23 @@ form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: v
 .msg.markdown .sources { white-space: normal; }
 
 /* Loading indicator shown until the answer starts */
-.loading { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 0.92rem; }
-.loading .dots { display: inline-flex; gap: 4px; }
-.loading .dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent);
-                   animation: bounce 1.2s infinite ease-in-out; }
-.loading .dots i:nth-child(2) { animation-delay: 0.15s; }
-.loading .dots i:nth-child(3) { animation-delay: 0.3s; }
-@keyframes bounce { 0%, 80%, 100% { opacity: 0.25; transform: translateY(0); }
-                    40% { opacity: 1; transform: translateY(-4px); } }
-@media (prefers-reduced-motion: reduce) { .loading .dots i { animation: none; opacity: 0.7; } }
+.msg.thinking { background: none; border-color: transparent; padding-left: 2px; }
+.loading { display: flex; align-items: center; gap: 10px; font-size: 0.95rem; }
+.loading .doc-search { display: inline-flex; width: 22px; height: 22px; color: var(--accent); }
+.loading .doc-search svg { width: 100%; height: 100%; stroke: currentColor; stroke-width: 1.6;
+                           stroke-linecap: round; stroke-linejoin: round; fill: none; overflow: visible; }
+.loading .doc-search .page { opacity: 0.55; }
+.loading .doc-search .lens { fill: var(--bg); animation: scan 1.8s infinite ease-in-out; }
+.loading .shimmer { color: transparent; background-clip: text; -webkit-background-clip: text;
+                    background-image: linear-gradient(90deg, var(--muted) 0%, var(--muted) 40%,
+                      var(--text) 50%, var(--muted) 60%, var(--muted) 100%);
+                    background-size: 250% 100%; animation: shimmer 2s infinite linear; }
+/* The magnifier moves over the page lines, as if reading them */
+@keyframes scan { 0%, 100% { transform: translate(0, 0); } 33% { transform: translate(-6px, -6px); }
+                  66% { transform: translate(-3px, -2px); } }
+@keyframes shimmer { from { background-position: 100% 0; } to { background-position: -150% 0; } }
+@media (prefers-reduced-motion: reduce) {
+  .loading .doc-search .lens, .loading .shimmer { animation: none; }
+  .loading .shimmer { color: var(--muted); background: none; }
+}
 form > button:disabled, #question:disabled { opacity: 0.6; cursor: not-allowed; }

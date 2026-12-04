@@ -57,7 +57,7 @@ Rules:
 - If <id_check> says an ID does NOT exist, say clearly that it was not found and offer the closest real IDs it lists. Never show another test case as if it were the one asked for.
 - If a <result_summary> is given, its counts and IDs are exact: list every test case it names for the result asked about (e.g. all "Fail" IDs in the table) and use its numbers.
 - "Positive" test cases check valid input and the normal successful flow; "negative" ones check invalid input, errors, limits or security. If no column says which it is, decide from each test case's title, steps and expected result, include every row that fits, and say that you classified them that way.
-- Format with Markdown. Use a table when listing several test cases (columns such as ID, Title, Expected Result). When listing failed, blocked or mismatched test cases, always add an Actual Result column: what went wrong is the point of the question.
+- Format with Markdown. Use a table when listing several test cases (columns such as ID, Title, Expected Result). Put every table row on its own line, and keep each cell on one line (join steps with "<br>"). When listing failed, blocked or mismatched test cases, always add an Actual Result column: what went wrong is the point of the question.
 - If the message is not a clear question or request about the documents (a single vague word, a greeting, random text), do not list document content: say briefly that you need a question and give one or two example questions.
 - Keep answers practical; earlier messages in the conversation are context for follow-up questions.`;
 
@@ -97,6 +97,15 @@ async function namedTables(text) {
   const words = new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem));
   return tables.filter((s) => nameWords(s).some((w) => words.has(w)));
 }
+
+// Words that say which rows, not which topic: "give me the medium priority test cases"
+const FILTER_ONLY_WORDS = new RegExp('^(' + [
+  'give', 'show', 'get', 'list', 'display', 'provide', 'fetch', 'find', 'send', 'need', 'want', 'please', 'can', 'you',
+  'me', 'i', 'the', 'a', 'an', 'all', 'of', 'with', 'which', 'what', 'are', 'is', 'have', 'has', 'that', 'there',
+  'test', 'tests', 'case', 'cases', 'testcases?', 'priority', 'priorities', 'high', 'medium', 'low', 'p[0-4]',
+  'fail(ed|ing|s)?', 'pass(ed|ing|es)?', 'blocked', 'result', 'results', 'status', 'and', 'or', 'only', 'ones?',
+].join('|') + ')$', 'i');
+const isFilterOnly = (text) => (text.toLowerCase().match(/[a-z0-9]+/g) || []).every((w) => FILTER_ONLY_WORDS.test(w));
 
 // text = the user's words + the rewritten question; own = the user's words only.
 // The first rule that finds something wins.
@@ -155,6 +164,9 @@ async function pickListSources(text, top, own = '') {
 
   // 2. "all positive test cases", no sheet named -> every test case sheet
   if (ALL_TEST_CASES.test(text) && caseTables.length) return aboutCases ? caseTables : tables;
+
+  // 2b. Only a priority/result and no topic ("give me medium priority test cases") -> every test case sheet
+  if (aboutCases && caseTables.length && isFilterOnly(own || text)) return caseTables;
 
   // 3. The sheet most search results come from (only test case sheets if asked about test cases)
   const allowed = aboutCases && caseTables.length ? new Set(caseTables) : new Set(tables);
@@ -257,7 +269,6 @@ async function retrieve(query, wantsList, text = query, own = '') {
 const SUMMARY_FIELDS = ['Result', 'Priority'];
 
 function resultSummary(chunks) {
-  const field = fieldValue;
   const groups = new Map();
   const add = (key, id) => {
     if (!groups.has(key)) groups.set(key, []);
@@ -266,7 +277,7 @@ function resultSummary(chunks) {
   const multiFile = new Set(chunks.map((c) => c.source)).size > 1;
   for (const c of chunks) {
     const id = c.id.split('#')[1];
-    const values = SUMMARY_FIELDS.map((f) => [f, field(c.text, f)]).filter(([, v]) => v);
+    const values = SUMMARY_FIELDS.map((f) => [f, fieldValue(c.text, f)]).filter(([, v]) => v);
     const keys = values.map(([f, v]) => `${f} ${v}`);
     if (values.length === 2) keys.push(`Result ${values[0][1]} + Priority ${values[1][1]}`);
     for (const key of keys) {
@@ -423,11 +434,11 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '') {
 
 // Answers a question, streaming it: onText(piece) as the AI writes, onStatus(text) for
 // progress before that ("Searching your documents…"). history: [{ question, answer }].
-// Returns { answer, searchQuery, listOf, usage, sources }.
+// Returns { answer, searchQuery, listOf, sources }.
 export async function ask(question, onText = () => {}, history = [], onStatus = () => {}) {
   if (NOT_A_QUESTION.test(question)) {
     onText(NOT_A_QUESTION_REPLY);
-    return { answer: NOT_A_QUESTION_REPLY, searchQuery: question, listOf: null, usage: { input: 0, output: 0 }, sources: [] };
+    return { answer: NOT_A_QUESTION_REPLY, searchQuery: question, listOf: null, sources: [] };
   }
   question = normalizeIds(question); // "tc rg oo1" -> "TC_RG_001"
   // Only IDs that don't exist: reply in code, so the AI can't show a similar test case instead
@@ -440,7 +451,7 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
       const reply = await notFoundReply(missing);
       onText(reply.text);
       return {
-        answer: reply.text, searchQuery: question, listOf: null, usage: { input: 0, output: 0 },
+        answer: reply.text, searchQuery: question, listOf: null,
         sources: reply.sources.map((s) => ({ id: s.id, source: s.source, similarity: null, keyword: null, text: s.text })),
       };
     }
@@ -519,7 +530,6 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     answer,
     searchQuery,
     listOf,
-    usage: result.usage, // tokens for the answer call
     sources: chunks.map((s) => ({
       id: s.id, source: s.source, similarity: round(s.similarity, 3), keyword: round(s.keyword, 2), text: s.text,
     })),
@@ -527,4 +537,4 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
 }
 
 // Internal helpers, exported for tests/unit
-export { REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, buildPrompt };
+export { isFilterOnly, REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck };

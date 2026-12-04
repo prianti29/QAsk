@@ -187,15 +187,12 @@ Any CSV whose **first row is the column headers** works, so you can add more tab
 - Give me TC_LF_099. *(it doesn't exist)*
 - What is the CEO's name? *(a hallucination test)*
 
-The old ShopEasy sample docs are kept in `samples/shopeasy/`. Copy them into `docs/` and re-run ingest if you want them again.
-
 ---
 
 ## Project structure
 
 ```
 ├── docs/                 ← documents that get indexed (OpenCart test cases)
-├── samples/shopeasy/     ← extra sample docs, not indexed
 ├── src/                  ← the app (see the table at the top)
 ├── public/               ← chat web page (index.html, app.js, style.css)
 ├── data/
