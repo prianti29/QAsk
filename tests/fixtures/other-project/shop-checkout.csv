@@ -1,0 +1,8 @@
+ID,Summary,Requirement,Steps,Expected,Actual,Status,Severity,Category
+CHK-01,Pay with a valid card,REQ-1 Card payment,"1. Add item
+2. Pay with card",Order is placed,Order placed,Passed,Critical,Positive
+CHK-02,Pay with an expired card,REQ-1 Card payment,Pay with an expired card,Card is declined with a message,Order placed anyway,Failed,Critical,Negative
+CHK-03,Apply a valid coupon,REQ-2 Coupons,Enter SAVE10,Total drops by 10%,Total drops by 10%,Passed,Major,Positive
+CHK-04,Apply an unknown coupon,REQ-2 Coupons,Enter NOPE,Error 'Coupon not valid',No message shown,Failed,Minor,Negative
+CHK-05,Pay by bank transfer,REQ-3 Bank transfer,Choose bank transfer,Bank details are shown,,Not Run,Major,Positive
+CHK-06,Leave the address empty,REQ-1 Card payment,Skip the address step,Address is required,Address is required,Passed,Major,Negative

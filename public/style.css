@@ -35,11 +35,6 @@ form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* The question box stays at the bottom of the window while the chat scrolls behind it */
 #ask-form { position: sticky; bottom: 0; z-index: 5; padding: 14px 0 32px; background: var(--bg);
             box-shadow: 0 -18px 18px -6px var(--bg); }
-#question { flex: 1 1 300px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
-            background: var(--panel); color: var(--text); font-size: 1rem; }
-form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: var(--accent);
-                color: #fff; font-size: 1rem; cursor: pointer; }
-.toggle { font-size: 0.85rem; color: var(--muted); }
 .error { color: #d92d20; }
 
 /* Answers rendered from Markdown */
@@ -85,7 +80,6 @@ form > button { padding: 10px 18px; border: 0; border-radius: 8px; background: v
   .loading .doc-search .lens, .loading .shimmer { animation: none; }
   .loading .shimmer { color: var(--muted); background: none; }
 }
-form > button:disabled, #question:disabled { opacity: 0.6; cursor: not-allowed; }
 
 /* ---- Layout: chats sidebar on the left, the conversation on the right ---- */
 .layout { display: flex; min-height: 100vh; }
@@ -145,3 +139,66 @@ body.sidebar-collapsed #sidebar-open { display: inline-flex; }
   body.drawer-open .sidebar { transform: none; visibility: visible; box-shadow: 0 0 32px rgb(0 0 0 / 0.3); }
 }
 @media (prefers-reduced-motion: reduce) { .sidebar { transition: none; } }
+
+/* ---- Documents: list in the sidebar, upload from the question box or by dropping files ---- */
+.docs-panel { flex: none; max-height: 40vh; display: flex; flex-direction: column; border-top: 1px solid var(--border);
+              padding-top: 8px; margin-top: 4px; }
+.docs-head { display: flex; align-items: center; justify-content: space-between; padding-left: 10px; }
+.docs-title { margin: 0; font-size: 0.75rem; font-weight: 600; color: var(--muted); }
+.docs-list { list-style: none; margin: 2px 0 0; padding: 0; overflow-y: auto; }
+.doc-item { display: flex; align-items: center; border-radius: 8px; min-height: 32px; }
+.doc-item:hover, .doc-item:focus-within { background: var(--hover); }
+.doc-item:hover .chat-delete, .doc-item:focus-within .chat-delete { visibility: visible; }
+.doc-item.confirming { gap: 6px; padding: 4px 6px 4px 10px; background: color-mix(in srgb, #d92d20 14%, var(--sidebar)); }
+.doc-item.confirming .chat-confirm-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-name { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 0.85rem;
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-name svg { flex: none; width: 16px; height: 16px; fill: none; stroke: var(--muted); stroke-width: 1.7;
+                stroke-linecap: round; stroke-linejoin: round; }
+.upload-status { flex: 1 0 100%; margin: 0; font-size: 0.85rem; color: var(--muted); }
+.upload-status.ok { color: #12825f; }
+.upload-status.error { color: #d92d20; }
+.upload-status.busy { animation: pulse 1.4s infinite ease-in-out; }
+@keyframes pulse { 50% { opacity: 0.55; } }
+.drop-overlay { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; pointer-events: none;
+                background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.drop-overlay > div { padding: 22px 30px; border: 2px dashed var(--accent); border-radius: 14px; background: var(--panel);
+                      color: var(--text); font-weight: 600; }
+.drop-overlay[hidden] { display: none; }
+@media (prefers-reduced-motion: reduce) { .upload-status.busy { animation: none; } }
+.examples-title { flex: 1 0 100%; margin: 0 0 -2px; font-size: 0.8rem; color: var(--muted); }
+
+/* ---- The question box: question on top; upload, "Ask about", search-only and send under it ---- */
+.composer { flex: 1 1 100%; display: flex; flex-direction: column; gap: 4px; padding: 10px 10px 8px 14px;
+            background: var(--panel); border: 1px solid var(--border); border-radius: 16px;
+            box-shadow: 0 2px 10px rgb(0 0 0 / 0.08); transition: border-color 0.15s, box-shadow 0.15s; }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 60%, var(--border));
+                         box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+#question { width: 100%; padding: 6px 0; border: 0; outline: none; background: none; color: var(--text); font: inherit; font-size: 1rem; }
+#question::placeholder { color: var(--muted); }
+#question:disabled { cursor: not-allowed; opacity: 0.6; }
+.composer-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-left: -6px; }
+.composer-bar .icon-btn { width: 32px; height: 32px; }
+.composer-bar .icon-btn svg { width: 18px; height: 18px; }
+
+/* "Ask about": a pill showing which documents answers come from */
+.scope { position: relative; display: inline-flex; align-items: center; min-width: 0; max-width: min(320px, 100%);
+         border: 1px solid var(--border); border-radius: 999px; color: var(--muted); }
+.scope:hover { background: var(--hover); color: var(--text); }
+.scope svg { position: absolute; left: 10px; width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8;
+             stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.scope select { min-width: 0; max-width: 100%; padding: 6px 28px 6px 31px; border: 0; border-radius: 999px; appearance: none;
+                background: transparent url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23889' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") no-repeat right 9px center / 13px;
+                color: inherit; font: inherit; font-size: 0.82rem; cursor: pointer; text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.scope select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.scope select option { background: var(--panel); color: var(--text); }
+.scope.limited { border-color: color-mix(in srgb, var(--accent) 55%, var(--border)); color: var(--accent);
+                 background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+
+.toggle { display: inline-flex; align-items: center; gap: 5px; padding: 0 6px; font-size: 0.82rem; color: var(--muted); cursor: pointer; }
+.composer .send { margin-left: auto; display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+                  padding: 0; border: 0; border-radius: 50%; background: var(--accent); color: #fff; cursor: pointer; }
+.composer .send svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.composer .send:hover:not(:disabled) { filter: brightness(1.1); }
+.composer .send:disabled { opacity: 0.45; cursor: not-allowed; }
+.upload-status { padding: 0 6px 2px; }

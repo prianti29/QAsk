@@ -1,0 +1,5 @@
+ID,Summary,Requirement,Steps,Expected,Actual,Status,Severity,Category
+CART-01,Add one item to the cart,REQ-4 Cart,Click Add to cart,Cart shows 1 item,Cart shows 1 item,Passed,Critical,Positive
+CART-02,Add more than the stock,REQ-4 Cart,Add 999 items,Error 'Not enough stock',999 items added,Failed,Major,Negative
+CART-03,Remove an item,REQ-4 Cart,Click Remove,Cart is empty,Cart is empty,Passed,Minor,Positive
+CART-04,Cart survives a reload,REQ-4 Cart,Reload the page,Items are still there,,Not Run,Minor,Positive

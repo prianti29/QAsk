@@ -14,9 +14,10 @@ if (!DEFAULT_MODELS[aiProvider]) {
 
 export const config = {
   root,
-  docsDir: path.join(root, 'docs'),          // put your QA documents here
+  docsDir: process.env.DOCS_DIR || path.join(root, 'docs'), // put your QA documents here
   indexFile: process.env.INDEX_FILE || path.join(root, 'data', 'index.json'), // the "vector database" (a JSON file)
   examplesFile: path.join(root, 'data', 'examples.json'), // example questions shown in the web UI
+  fileExamplesFile: path.join(root, 'data', 'file-examples.json'), // questions about each uploaded file
 
   // Runs locally, free: turns text into 384 numbers that capture its meaning.
   embeddingModel: 'Xenova/all-MiniLM-L6-v2',

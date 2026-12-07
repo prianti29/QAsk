@@ -27,6 +27,8 @@ describe('LIST_INTENT (when to send every row)', () => {
     'What is the expected session timeout?',
     'Who approved this test document?',
     'show the warning text for TC_LF_005',
+    'What is the expected status code when accessing current seller with admin token?',
+    'What is the expected result of TC_LF_001?',
   ])('does not match "%s"', (q) => expect(LIST_INTENT.test(q)).toBe(false));
 });
 
@@ -93,6 +95,19 @@ describe('detectFilters', () => {
     expect(detectFilters('test cases that passed, failed or blocked', await loginRows())).toEqual([]);
   });
 
+  it('maps "negative test cases" to Type = Negative', async () => {
+    const rows = await loginRows();
+    const filters = detectFilters('give me negative test cases', rows);
+    expect(describeFilters(filters)).toBe('Type = Negative');
+    const ids = rows.filter((r) => filters[0].values.has(r.text.match(/^Type: (.+)$/m)[1])).map((r) => r.id.split('#')[1]);
+    expect(ids).toEqual(['TC_LF_002', 'TC_LF_004']);
+  });
+
+  it('combines type and priority', async () => {
+    const filters = detectFilters('high priority positive tests', await loginRows());
+    expect(describeFilters(filters)).toBe('Priority = High and Type = Positive');
+  });
+
   it('uses scenario priorities like P0 when those are the values present', async () => {
     const rows = await chunksFromSource('opencart-test-scenarios.csv');
     expect(describeFilters(detectFilters('which scenarios have priority P0', rows))).toBe('Priority = P0');
@@ -105,6 +120,7 @@ describe('resultSummary (exact counts done in code)', () => {
     expect(summary).toContain('- Result Fail: 2 (TC_LF_002, TC_LF_003)');
     expect(summary).toContain('- Result Fail + Priority High: 1 (TC_LF_002)');
     expect(summary).toContain('- Result Blocked: 1 (TC_LF_004)');
+    expect(summary).toContain('- Type Negative: 2 (TC_LF_002, TC_LF_004)');
   });
 
   it('adds per-file counts when several files are listed', async () => {
@@ -136,6 +152,31 @@ describe('pickListSources (which table files a list question is about)', () => {
     expect(sources.sort()).toEqual(['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv']);
   });
 
+  it('uses every test-case file for "give me negative test cases" (no sheet in the top results)', async () => {
+    const top = [{ source: 'opencart-overview.md' }, { source: 'opencart-test-scenarios.csv' }];
+    const cases = ['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv'];
+    expect((await pickListSources('give me negative test cases', top, 'give me negative test cases')).sort()).toEqual(cases);
+    expect((await pickListSources('negative test cases', top)).sort()).toEqual(cases);
+    expect(LIST_INTENT.test('negative test cases')).toBe(true);
+  });
+
+  it('a new kind-only question is not narrowed by a module the rewrite carried over', async () => {
+    const own = 'give me negative test cases';
+    const rewritten = 'Which negative logout test cases check the session?';
+    expect((await pickListSources(`${own} ${rewritten}`, [], own)).sort())
+      .toEqual(['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv']);
+  });
+
+  it('a follow-up "only the negative ones" keeps the earlier module', async () => {
+    const own = 'only the negative ones';
+    const rewritten = 'Which login test cases are negative?';
+    expect(await pickListSources(`${own} ${rewritten}`, [], own)).toEqual(['opencart-login.csv']);
+  });
+
+  it('keeps "negative login test cases" to the login file', async () => {
+    expect(await pickListSources('show negative test cases for login', [])).toEqual(['opencart-login.csv']);
+  });
+
   it('uses every test-case file when only a priority or result is given', async () => {
     const top = [{ source: 'opencart-register.csv' }, { source: 'opencart-register.csv' }];
     const sources = await pickListSources('give me medium priority test cases', top);
@@ -152,7 +193,7 @@ describe('pickListSources (which table files a list question is about)', () => {
       { source: 'opencart-test-scenarios.csv' },
       { source: 'opencart-login.csv' },
     ];
-    expect(await pickListSources('give positive test cases', top)).toEqual(['opencart-login.csv']);
+    expect(await pickListSources('give test cases for the account lockout', top)).toEqual(['opencart-login.csv']);
   });
 
   it("the user's own module beats a wrong ID the rewrite added", async () => {
@@ -226,11 +267,11 @@ describe('normalizeIds (IDs typed loosely)', () => {
     ['what is ts 9', 'what is TS_009'],
     ['show scenario 12', 'show TS_012'],
     ['test cases for TS_002', 'test cases for TS_002'],
-  ])('"%s" -> "%s"', (input, output) => expect(normalizeIds(input)).toBe(output));
+  ])('"%s" -> "%s"', async (input, output) => expect(await normalizeIds(input)).toBe(output));
 
-  it('leaves ordinary text alone', () => {
-    expect(normalizeIds('tc and 5 more')).toBe('tc and 5 more');
-    expect(normalizeIds('give me tc 001')).toBe('give me tc 001'); // no module code: handled by expandShortIds
+  it('leaves ordinary text alone', async () => {
+    expect(await normalizeIds('tc and 5 more')).toBe('tc and 5 more');
+    expect(await normalizeIds('give me tc 001')).toBe('give me tc 001'); // no module code: handled by expandShortIds
   });
 });
 
@@ -248,9 +289,9 @@ describe('suggestIds (closest real IDs for one that does not exist)', () => {
 
 describe('isLookupOnly (the message only asks for IDs)', () => {
   it.each(['TC_RG_001', 'give me TC_RG_001', 'show TC_LF_099 details please'])(
-    'true for "%s"', (q) => expect(isLookupOnly(q)).toBe(true));
-  it('false when something else is asked too', () => {
-    expect(isLookupOnly('why did TC_RG_001 fail?')).toBe(false);
+    'true for "%s"', async (q) => expect(await isLookupOnly(q)).toBe(true));
+  it('false when something else is asked too', async () => {
+    expect(await isLookupOnly('why did TC_RG_001 fail?')).toBe(false);
   });
 });
 

@@ -4,7 +4,9 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { config } from './config.js';
 import { ask } from './rag.js';
-import { search } from './vector-store.js';
+import { search, listFiles, withScope } from './vector-store.js';
+import { addFile, removeFile, writeFileExamples, UploadError, MAX_UPLOAD_BYTES } from './uploads.js';
+import { SUPPORTED } from './loaders.js';
 import { loadExamples } from './examples.js';
 import { keyName, providerName, isBusyError } from './llm.js';
 
@@ -20,7 +22,8 @@ for (const [name, file] of Object.entries(vendor)) {
 
 // Example questions for the buttons under the chat (written during ingest)
 app.get('/api/examples', async (req, res) => {
-  res.json(await loadExamples());
+  const files = await listFiles();
+  res.json(await loadExamples(files.map((f) => f.name)));
 });
 
 // With APP_PASSWORD set, search and answers need it (sent by the page as x-app-password).
@@ -35,7 +38,8 @@ function requirePassword(req, res, next) {
 // Retrieval only (no API key needed)
 app.post('/api/search', requirePassword, async (req, res) => {
   try {
-    const results = await search(req.body.question || '');
+    // files: the documents the chat is limited to (none = all)
+    const results = await withScope(req.body.files, () => search(req.body.question || ''));
     res.json(results);
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -56,14 +60,15 @@ app.post('/api/ask', requirePassword, async (req, res) => {
   res.setHeader('Content-Type', 'application/x-ndjson');
   const send = (obj) => res.write(JSON.stringify(obj) + '\n');
   try {
-    const { sources, searchQuery, listOf } = await ask(
+    // files: the documents the chat is limited to (none = all)
+    const { sources, searchQuery, listOf } = await withScope(req.body.files, () => ask(
       question,
       (text) => send({ type: 'text', text }),
       history,
       (status) => send({ type: 'status', status }), // progress shown while waiting
       // The AI was busy: the page clears the half-written answer, which starts again
       () => send({ type: 'restart', status: `${providerName()} is busy, trying again…` }),
-    );
+    ));
     send({ type: 'sources', sources, searchQuery, listOf });
   } catch (err) {
     if (isBusyError(err)) {
@@ -78,6 +83,47 @@ app.post('/api/ask', requirePassword, async (req, res) => {
     send({ type: 'error', error: err.message + hint });
   }
   res.end();
+});
+
+// ---- Documents: list, upload, delete ----------------------------------------
+app.get('/api/files', requirePassword, async (req, res) => {
+  res.json({ files: await listFiles(), supported: SUPPORTED, maxBytes: MAX_UPLOAD_BYTES });
+});
+
+// The page sends the file's bytes as the body and its name in x-file-name (URI-encoded)
+app.post('/api/files', requirePassword, express.raw({ type: () => true, limit: MAX_UPLOAD_BYTES }), async (req, res) => {
+  try {
+    const name = decodeURIComponent(req.get('x-file-name') || '');
+    res.json(await addFile(name, Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)));
+  } catch (err) {
+    res.status(err instanceof UploadError ? 400 : 500).json({ error: err.message });
+  }
+});
+
+// Example questions about one file (asked by the page right after an upload)
+app.post('/api/files/:name/examples', requirePassword, async (req, res) => {
+  try {
+    res.json(await writeFileExamples(req.params.name));
+  } catch (err) {
+    res.status(err instanceof UploadError ? 400 : 500).json({ error: err.message });
+  }
+});
+
+app.delete('/api/files/:name', requirePassword, async (req, res) => {
+  try {
+    await removeFile(req.params.name);
+    res.json({ ok: true });
+  } catch (err) {
+    res.status(err instanceof UploadError ? 400 : 500).json({ error: err.message });
+  }
+});
+
+// A file over the size limit
+app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large') {
+    return res.status(413).json({ error: `The file is too big: the limit is ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.` });
+  }
+  next(err);
 });
 
 export default app;

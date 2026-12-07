@@ -1,0 +1,733 @@
+ , ,Module,Test Case,Test Data,Request method,URL,Test Prerequisite,Expected Http Status,Received Http status,Expected Content,Received Content,Test result,Comment,#Issue No
+✔,1.1,Super Admin Sign in,Sign in with Valid Email and Password,"{ 
+     ""email"": ""rezwankabirrobin@gmail.com"",
+    ""password"": ""12345678""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",200 OK,200 OK,"{
+ ""accessToken"": ""  "",
+ ""searchToken"": "" "",
+""expiresAt"": ""2024-04-13T16:46:46.000Z"" 
+}","{
+ ""accessToken"": ""  "",
+ ""searchToken"": "" "",
+""expiresAt"": ""2024-04-13T16:46:46.000Z"" 
+}",Pass,,
+✔,1.2,Super Admin Sign in,Valid Email and  invalid size of Password,"{ 
+""email"": ""rezwankabirrobin@gmail.com"",
+ ""password"": ""2656"" 
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+ ""statusCode"": 400,
+ ""message"": [ ""password must be longer than or equal to 6 characters"" ], 
+""error"": ""Bad Request""
+}","{
+ ""statusCode"": 400,
+ ""message"": [ ""password must be longer than or equal to 6 characters"" ], 
+""error"": ""Bad Request""
+}",Pass,,
+✔,1.3,Super Admin Sign in,Sign in using invalid credentials,"{
+  ""email"": ""john@gmail.com"",
+  ""password"": ""123456""
+}
+",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",401 Unauthorized,401 Unauthorized,"{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}","{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}",Pass,,
+✔,1.4,Super Admin Sign in,Invalid email and valid password,"{
+  ""email"": ""robin.rezwan"",
+  ""password"": ""12345678""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,1.5,Super Admin Sign in,Valid email end incorrect password,"{
+  ""email"": ""robin.rezwan@gmail.com"",
+  ""password"": ""asfrasdf""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",401 Unauthorized,401 Unauthorized,"{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}","{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}",Pass,,
+✔,1.6,Super Admin Sign in,email missing field,"{
+  ""password"": ""12345678""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,1.7,Super Admin Sign in,Password missing field,"{ 
+  ""email"": ""rezwankabirrobin@gmail.com""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,1.8,Super Admin Sign in,Empty request body,{},POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty"",
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty"",
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,1.9,Super Admin Sign in,SQL Injection or Malicious Input,"{ 
+  ""email"": ""' OR '1'='1"",
+  ""password"": ""12345678""
+}",POST,/v1/auth/admins/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,2.1,Seller Sign up,"seller sign up with valid firstname, lastname, email, password","{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik.01@gmail.com"",
+    ""password"": ""password""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin / admin access token",200 OK,200 OK,"{
+    ""id"": ""clugr1fki0002jxovuws9tetm"",
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik.01@gmail.com"",
+    ""isProfileComplete"": false,
+    ""isActive"": true,
+    ""createdAt"": ""2024-04-01T09:29:51.378Z"",
+    ""updatedAt"": ""2024-04-01T09:29:51.378Z""
+}","{
+    ""id"": ""clugr1fki0002jxovuws9tetm"",
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik.01@gmail.com"",
+    ""isProfileComplete"": false,
+    ""isActive"": true,
+    ""createdAt"": ""2024-04-01T09:29:51.378Z"",
+    ""updatedAt"": ""2024-04-01T09:29:51.378Z""
+}",Pass,,
+✔,2.2,Seller Sign up,"valid seller sign up firstname, lastname,, password and invalid email","{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik.com"",
+    ""password"": ""password""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.3,Seller Sign up,"
+seller sign up with existing email ","{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik01@gmail.com"",
+    ""password"": ""password""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin/admin access token",409 Conflict,409 Conflict,"{
+    ""statusCode"": 409,
+    ""message"": ""A seller already exists with this email"",
+    ""error"": ""Conflict""
+}","{
+    ""statusCode"": 409,
+    ""message"": ""A seller already exists with this email"",
+    ""error"": ""Conflict""
+}",Pass,,
+✔,2.4,Seller Sign up,"seller sign up with valid firstname, lastname, email and without password","{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik11@gmail.com"",
+    ""password"": ""454""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.5,Seller Sign up,"seller sign up with valid firstname without lastname, email and invalid size of password","{
+    ""firstName"": ""prianti"",
+    ""email"": ""priantibanik11@gmail.com"",
+    ""password"": ""454""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""lastName must be a string"",
+        ""lastName should not be empty"",
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""lastName must be a string"",
+        ""lastName should not be empty"",
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.6,Seller Sign up,"seller sign up without firstname ,valid lastname, email and invalid size of password","{
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik11@gmail.com"",
+    ""password"": ""454""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""firstName must be a string"",
+        ""firstName should not be empty"",
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""firstName must be a string"",
+        ""firstName should not be empty"",
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.7,Seller Sign up,"seller sign up without firstname, password and valid lastname, email ","{
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik11@gmail.com""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""firstName must be a string"",
+        ""firstName should not be empty"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""firstName must be a string"",
+        ""firstName should not be empty"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.8,Seller Sign up,"seller sign up without email and valid firstname. lastname , password","{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""password"": ""password""
+}",POST,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,2.9,Seller Sign up,Verify if seller sign up  in API handles invalid request method,"{
+    ""firstName"": ""prianti"",
+    ""lastName"": ""banik"",
+    ""email"": ""priantibanik.01@gmail.com"",
+    ""password"": ""password""
+}",GET,/v1/auth/sellers/signup,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. set super admin /admin access token",404 Not found,404 Not found,"{
+    ""statusCode"": 404,
+    ""message"": ""Cannot GET /v1/auth/sellers/signup"",
+    ""error"": ""Not Found""
+}","{
+    ""statusCode"": 404,
+    ""message"": ""Cannot GET /v1/auth/sellers/signup"",
+    ""error"": ""Not Found""
+}",Pass,,
+✔,3.1,Seller Sign in,Sign in with valid email and password,"{
+  ""email"": ""priantibanik10@gmail.com"",
+  ""password"": ""password""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",200 OK,200 OK,"{
+ ""accessToken"": ""  "",
+ ""searchToken"": "" "",
+""expiresAt"": ""2024-04-13T16:46:46.000Z"" 
+}","{
+ ""accessToken"": ""  "",
+ ""searchToken"": "" "",
+""expiresAt"": ""2024-04-13T16:46:46.000Z"" 
+}",Pass,,
+✔,3.2,Seller Sign in,Sign in with invalid email and valid password,"{
+  ""email"": ""priantibanik100@gmail.com"",
+  ""password"": ""password""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",401 Unauthorized,401 Unauthorized,"{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}","{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}",Pass,,
+✔,3.3,Seller Sign in,Sign in with valid email and invalid password,"{
+  ""email"": ""priantibanik10@gmail.com"",
+  ""password"": ""passwordcxzcv""
+}",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",401 Unauthorized,401 Unauthorized,"{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}","{
+    ""statusCode"": 401,
+    ""message"": ""Incorrect email or password"",
+    ""error"": ""Unauthorized""
+}",Pass,,
+✔,3.4,Seller Sign in,Missing Password,"{
+  ""email"": ""priantibanik10@gmail.com""
+}",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,3.5,Seller Sign in,Missing Email,"{
+  ""password"": ""passwordcxzcv""
+}",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}""","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",,,
+✔,3.5,Seller Sign in,Invalid password and missing email,"{
+ ""password"": ""passwordcxzcv""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}","{
+    ""statusCode"": 400,
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request""
+}",Pass,,
+✔,3.6,Seller Sign in,Empty request body,{},POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty"",
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty"",
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string"",
+        ""password should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,3.7,Seller Sign in,Short Password,"{
+  ""email"": ""priantibanik100@gmail.com"",
+  ""password"": ""123""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""password must be longer than or equal to 6 characters""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,3.8,Seller Sign in,Email with Trailing Spaces,"""{
+  ""email"": "" priantibanik100@gmail.com"",
+  """"password"""": """"123""""
+}
+""",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,3.9,Seller Sign in,Long pass,"{
+               ""email"": ""rezwankabirrobin@gmail.com"",
+               ""password"": ""AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA""
+          }",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+       ""password must be shorter than or equal to 100 characters""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+       ""password must be shorter than or equal to 100 characters""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",,,
+✔,3.10,Seller Sign in,Email as null,"{
+  ""email"": null,
+  ""password"": ""12345678""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string"",
+        ""email should not be empty""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,3.11,Seller Sign in,Null password,"{
+               ""email"": ""rezwankabirrobin@gmail.com"",
+               ""password"": null
+          }",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+                         ""password must be longer than or equal to 6 characters"",
+                         ""password must be a string"",
+                         ""password should not be empty"",
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+                         ""password must be longer than or equal to 6 characters"",
+                         ""password must be a string"",
+                         ""password should not be empty"",
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",,,
+✔,3.12,Seller Sign in,Incorrect type of email,"{
+    ""email"": 123,
+    ""password"": ""12345678""
+}
+
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email"",
+        ""email must be a string""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",,,
+✔,3.13,Seller Sign in,Icorrect type of password,"{
+    ""email"": ""abc@sharklasers.com"",
+    ""password"": 12345678
+}
+
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""password must be shorter than or equal to 100 characters"",
+        ""password must be longer than or equal to 6 characters"",
+        ""password must be a string""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",,,
+✔,3.14,Seller Sign in,SQL injection or Malicious Input,"{
+  ""email"": ""' OR 1=1 --"",
+  ""password"": ""11111111""
+}
+",POST,v1/auth/sellers/signin,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL",400 Bad Request,400 Bad Request,"{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}","{
+    ""message"": [
+        ""email must be an email""
+    ],
+    ""error"": ""Bad Request"",
+    ""statusCode"": 400
+}",Pass,,
+✔,4.1,Seller Sign in for store, seller sign in for store with valid seller store id,Set valid seller store id,POST,/v1/auth/sellers/signin/stores/:id,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. Sign in for seller
+5. set access token 
+6. get current seller store id
+7. set seller store id into the seller sign in for store ",200 OK,200 OK,"{
+    ""accessToken"": ""I"",
+    ""searchToken"": """",
+    ""expiresAt"": ""2024-04-14T16:57:54.000Z""
+}","{
+    ""accessToken"": ""I"",
+    ""searchToken"": """",
+    ""expiresAt"": ""2024-04-14T16:57:54.000Z""
+}",Pass,,
+✔,4.2,Seller Sign in for store,seller sign in  for store invalid seller store id,set invalid seller store id,POST,/v1/auth/sellers/signin/stores/:id,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. Sign in for seller
+5. set access token 
+6. get current seller store id
+7. set seller store id into the seller sign in for store ",401 Unauthorized,401 Unauthorized,"{
+    ""statusCode"": 401,
+    ""message"": ""Unauthorized to access this store"",
+    ""error"": ""Unauthorized""
+}","{
+    ""statusCode"": 401,
+    ""message"": ""Unauthorized to access this store"",
+    ""error"": ""Unauthorized""
+}",Pass,,
+✔,4.3,Seller Sign in for store,seller sign in  for store with admin access,,POST,/v1/auth/sellers/signin/stores/:id,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. Sign in for admin
+5. set access token 
+6. get current seller store id
+7. set seller store id into the seller sign in for store ",403 Forbidden,403 Forbidden,"{
+    ""message"": ""Forbidden resource"",
+    ""error"": ""Forbidden"",
+    ""statusCode"": 403
+}","{
+    ""message"": ""Forbidden resource"",
+    ""error"": ""Forbidden"",
+    ""statusCode"": 403
+}",Pass,,
+✔,4.4,Seller Sign in for store,seller signin for store without store id,,POST,/v1/auth/sellers/signin/stores/:id,"1. Ensure that Postman is running
+2. Open Pengine APIs2 Testing
+3. Ensure the URL
+4. Sign in for admin
+5. set access token 
+6. get current seller store id
+7. set seller store id into the seller sign in for store ",401 Unauthorized,401 Unauthorized,"{
+    ""message"": ""Unauthorized to access this store"",
+    ""error"": ""Unauthorized"",
+    ""statusCode"": 401
+}","{
+    ""message"": ""Unauthorized to access this store"",
+    ""error"": ""Unauthorized"",
+    ""statusCode"": 401
+}",Pass,,

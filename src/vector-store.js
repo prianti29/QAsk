@@ -3,10 +3,12 @@
 // Reciprocal Rank Fusion: 1/(60 + rank) points per list, since the two scores use
 // different scales.
 import fs from 'node:fs/promises';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import path from 'node:path';
 import { config } from './config.js';
 import { embed, cosineSimilarity } from './embeddings.js';
 import { BM25 } from './keyword-search.js';
+import { uploadedItems, blobEnabled } from './blob-store.js';
 
 const RRF_K = 60; // standard constant; larger = flatter weighting of top ranks
 // Keyword matches must score at least this share of the best keyword score to count.
@@ -19,23 +21,80 @@ export async function saveIndex(items) {
   await fs.writeFile(config.indexFile, JSON.stringify({ model: config.embeddingModel, items }));
 }
 
+// The file a chunk came from (indexes built before uploads existed have only `source`)
+export const fileOf = (item) => item.file || item.source;
+
+// The index in data/index.json, as built by `npm run ingest` (or a Vercel deploy)
+export async function readBaseIndex() {
+  try {
+    return JSON.parse(await fs.readFile(config.indexFile, 'utf8')).items;
+  } catch (err) {
+    if (err.code === 'ENOENT') return [];
+    throw err;
+  }
+}
+
+// ---- Which documents a question may use ----------------------------------------
+// The page can limit a chat to some files ("Ask about: Pengine_API_TestCases.xlsx").
+// withScope() runs one request with that limit; everything below (search, the sheet list,
+// list questions, ID checks) then sees only those files, as if nothing else was indexed.
+const scopeStore = new AsyncLocalStorage();
+export function withScope(files, fn) {
+  const list = Array.isArray(files) ? files.filter((f) => typeof f === 'string' && f) : [];
+  return scopeStore.run(list.length ? new Set(list) : null, fn);
+}
+
 let cache = null;
-let cacheTime = 0;
+let cacheKey = '';
 let bm25 = null;
-// Loads the index once and keeps it in memory, but reloads it when the file
-// changes, so a running server picks up a new `npm run ingest` without a restart.
-export async function loadIndex() {
-  let mtime;
+let baseFiles = new Set();
+const scoped = new Map(); // "files" -> { items, bm25 } for the current index
+// Loads the index once and keeps it in memory, but reloads it when it changes, so a
+// running server picks up `npm run ingest` and uploads without a restart.
+// On Vercel, files uploaded to Blob are added, replacing a built-in file of the same name.
+async function loadAll() {
+  let mtime = 0;
   try {
     mtime = (await fs.stat(config.indexFile)).mtimeMs;
-  } catch {
-    throw new Error('No index found. Run "npm run ingest" first.');
-  }
-  if (cache && mtime === cacheTime) return cache;
-  cache = JSON.parse(await fs.readFile(config.indexFile, 'utf8')).items;
-  cacheTime = mtime;
+  } catch { /* no index yet: uploads only */ }
+  const uploads = await uploadedItems();
+  if (!mtime && !uploads.items.length) throw new Error('No documents yet. Upload a file, or add files to docs/ and run "npm run ingest".');
+  const key = `${mtime}|${uploads.etag}`;
+  if (cache && key === cacheKey) return cache;
+  scoped.clear();
+  const base = await readBaseIndex();
+  baseFiles = new Set(base.map(fileOf));
+  const replaced = new Set(uploads.items.map(fileOf));
+  cache = [...base.filter((item) => !replaced.has(fileOf(item))), ...uploads.items];
+  cacheKey = key;
   bm25 = new BM25(cache.map((item) => item.text)); // keyword index, built in memory
   return cache;
+}
+
+// The chunks (and keyword index) this request may use. A limit naming no indexed file
+// (all of them deleted) is ignored.
+async function current() {
+  const all = await loadAll();
+  const scope = scopeStore.getStore();
+  if (!scope) return { items: all, bm25 };
+  const key = [...scope].sort().join('|');
+  if (!scoped.has(key)) {
+    const items = all.filter((item) => scope.has(fileOf(item)));
+    scoped.set(key, items.length ? { items, bm25: new BM25(items.map((item) => item.text)) } : { items: all, bm25 });
+  }
+  return scoped.get(key);
+}
+
+export async function loadIndex() {
+  return (await current()).items;
+}
+
+// Every indexed file with its chunk count; `builtIn` = from docs/ in the deploy, not uploaded
+export async function listFiles() {
+  const counts = new Map();
+  for (const item of await loadAll().catch(() => [])) counts.set(fileOf(item), (counts.get(fileOf(item)) || 0) + 1);
+  const uploaded = new Set((await uploadedItems()).items.map(fileOf));
+  return [...counts].map(([name, chunks]) => ({ name, chunks, builtIn: (blobEnabled() || Boolean(process.env.VERCEL)) && baseFiles.has(name) && !uploaded.has(name) }));
 }
 
 // Names of all indexed documents (e.g. "opencart-login.csv").
@@ -63,11 +122,11 @@ function rankBy(scores) {
 // Find the topK chunks that best match the question.
 // Each result has: score (used for ranking), similarity (cosine), keyword (BM25).
 export async function search(question, topK = config.topK, mode = config.searchMode) {
-  const items = await loadIndex();
+  const { items, bm25: keywords } = await current();
 
   const [qVector] = await embed([question]);
   const similarity = items.map((item) => cosineSimilarity(qVector, item.vector));
-  const keyword = bm25.score(question);
+  const keyword = keywords.score(question);
 
   let score;
   if (mode === 'vector') {

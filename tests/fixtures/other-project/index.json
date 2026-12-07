@@ -1,0 +1,89 @@
+{
+ "model": "none",
+ "items": [
+  {
+   "id": "shop-cart.csv#CART-01",
+   "source": "shop-cart.csv",
+   "text": "[shop-cart.csv]\nID: CART-01\nSummary: Add one item to the cart\nRequirement: REQ-4 Cart\nSteps: Click Add to cart\nExpected: Cart shows 1 item\nActual: Cart shows 1 item\nStatus: Passed\nSeverity: Critical\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-cart.csv#CART-02",
+   "source": "shop-cart.csv",
+   "text": "[shop-cart.csv]\nID: CART-02\nSummary: Add more than the stock\nRequirement: REQ-4 Cart\nSteps: Add 999 items\nExpected: Error 'Not enough stock'\nActual: 999 items added\nStatus: Failed\nSeverity: Major\nCategory: Negative",
+   "vector": []
+  },
+  {
+   "id": "shop-cart.csv#CART-03",
+   "source": "shop-cart.csv",
+   "text": "[shop-cart.csv]\nID: CART-03\nSummary: Remove an item\nRequirement: REQ-4 Cart\nSteps: Click Remove\nExpected: Cart is empty\nActual: Cart is empty\nStatus: Passed\nSeverity: Minor\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-cart.csv#CART-04",
+   "source": "shop-cart.csv",
+   "text": "[shop-cart.csv]\nID: CART-04\nSummary: Cart survives a reload\nRequirement: REQ-4 Cart\nSteps: Reload the page\nExpected: Items are still there\nStatus: Not Run\nSeverity: Minor\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-01",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-01\nSummary: Pay with a valid card\nRequirement: REQ-1 Card payment\nSteps: 1. Add item\n2. Pay with card\nExpected: Order is placed\nActual: Order placed\nStatus: Passed\nSeverity: Critical\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-02",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-02\nSummary: Pay with an expired card\nRequirement: REQ-1 Card payment\nSteps: Pay with an expired card\nExpected: Card is declined with a message\nActual: Order placed anyway\nStatus: Failed\nSeverity: Critical\nCategory: Negative",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-03",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-03\nSummary: Apply a valid coupon\nRequirement: REQ-2 Coupons\nSteps: Enter SAVE10\nExpected: Total drops by 10%\nActual: Total drops by 10%\nStatus: Passed\nSeverity: Major\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-04",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-04\nSummary: Apply an unknown coupon\nRequirement: REQ-2 Coupons\nSteps: Enter NOPE\nExpected: Error 'Coupon not valid'\nActual: No message shown\nStatus: Failed\nSeverity: Minor\nCategory: Negative",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-05",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-05\nSummary: Pay by bank transfer\nRequirement: REQ-3 Bank transfer\nSteps: Choose bank transfer\nExpected: Bank details are shown\nStatus: Not Run\nSeverity: Major\nCategory: Positive",
+   "vector": []
+  },
+  {
+   "id": "shop-checkout.csv#CHK-06",
+   "source": "shop-checkout.csv",
+   "text": "[shop-checkout.csv]\nID: CHK-06\nSummary: Leave the address empty\nRequirement: REQ-1 Card payment\nSteps: Skip the address step\nExpected: Address is required\nActual: Address is required\nStatus: Passed\nSeverity: Major\nCategory: Negative",
+   "vector": []
+  },
+  {
+   "id": "shop-requirements.csv#REQ-1",
+   "source": "shop-requirements.csv",
+   "text": "[shop-requirements.csv]\nReq ID: REQ-1\nRequirement: Customers can pay by card\nPriority: Must",
+   "vector": []
+  },
+  {
+   "id": "shop-requirements.csv#REQ-2",
+   "source": "shop-requirements.csv",
+   "text": "[shop-requirements.csv]\nReq ID: REQ-2\nRequirement: Customers can use coupons\nPriority: Should",
+   "vector": []
+  },
+  {
+   "id": "shop-requirements.csv#REQ-3",
+   "source": "shop-requirements.csv",
+   "text": "[shop-requirements.csv]\nReq ID: REQ-3\nRequirement: Customers can pay by bank transfer\nPriority: Could",
+   "vector": []
+  },
+  {
+   "id": "shop-requirements.csv#REQ-4",
+   "source": "shop-requirements.csv",
+   "text": "[shop-requirements.csv]\nReq ID: REQ-4\nRequirement: Customers can manage the cart\nPriority: Must",
+   "vector": []
+  }
+ ]
+}

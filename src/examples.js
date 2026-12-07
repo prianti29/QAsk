@@ -1,10 +1,13 @@
 // Example questions shown as buttons in the web UI.
 // generateExamples(): the AI writes questions your docs can answer -> data/examples.json
 //   (runs at the end of `npm run ingest`, or alone with `npm run examples`).
-// loadExamples(): reads that file, or DEFAULT_EXAMPLES if it doesn't exist yet.
+// loadExamples(): reads that file, or DEFAULT_EXAMPLES if it doesn't exist yet, plus the
+//   questions written for each uploaded file (newest first), so the page can ask about it.
 import fs from 'node:fs/promises';
 import { config } from './config.js';
+import path from 'node:path';
 import { complete, providerName } from './llm.js';
+import { blobEnabled, uploadedItems, updateExamples } from './blob-store.js';
 
 const DEFAULT_EXAMPLES = [
   'Which test cases check invalid login credentials?',
@@ -39,7 +42,8 @@ function sampleChunks(chunks) {
   return picked;
 }
 
-export async function generateExamples(chunks) {
+// Questions about the given chunks (the AI writes them; nothing is saved)
+export async function writeExamples(chunks) {
   const docs = sampleChunks(chunks)
     .map((c) => `<document id="${c.id}">\n${c.text.slice(0, MAX_CHUNK_CHARS)}\n</document>`)
     .join('\n');
@@ -62,12 +66,17 @@ Rules:
     .filter((q) => typeof q === 'string' && q.trim())
     .map((q) => q.trim());
   if (!questions.length) throw new Error(`${providerName()} returned no questions`);
+  return questions;
+}
 
+// For npm run ingest / npm run examples: questions about all of docs/ -> data/examples.json
+export async function generateExamples(chunks) {
+  const questions = await writeExamples(chunks);
   await fs.writeFile(config.examplesFile, JSON.stringify(questions, null, 2));
   return questions;
 }
 
-export async function loadExamples() {
+async function loadBaseExamples() {
   try {
     const list = JSON.parse(await fs.readFile(config.examplesFile, 'utf8'));
     if (Array.isArray(list) && list.length) return list;
@@ -75,4 +84,56 @@ export async function loadExamples() {
     // No examples file yet (or it is broken): use the defaults
   }
   return DEFAULT_EXAMPLES;
+}
+
+// { questions, files: [{ file, questions }] } — files are uploads still indexed, newest first
+export async function loadExamples(indexedFiles) {
+  const perFile = await readFileExamples();
+  const files = Object.entries(perFile)
+    .filter(([file]) => !indexedFiles || indexedFiles.includes(file))
+    .sort((a, b) => (b[1].added || 0) - (a[1].added || 0))
+    .map(([file, e]) => ({ file, questions: e.questions }));
+  return { questions: await loadBaseExamples(), files };
+}
+
+// ---- Questions per uploaded file ---------------------------------------------
+// Kept in data/file-examples.json locally, or next to the upload in Blob on Vercel.
+export async function readFileExamples() {
+  if (blobEnabled()) return (await uploadedItems()).examples || {};
+  try {
+    return JSON.parse(await fs.readFile(config.fileExamplesFile, 'utf8'));
+  } catch {
+    return {};
+  }
+}
+
+export async function setFileExamples(file, questions) {
+  const change = (all) => {
+    const next = { ...all };
+    if (questions) next[file] = { added: Date.now(), questions };
+    else delete next[file];
+    return next;
+  };
+  if (blobEnabled()) return updateExamples(change);
+  const next = change(await readFileExamples());
+  await fs.mkdir(path.dirname(config.fileExamplesFile), { recursive: true });
+  await fs.writeFile(config.fileExamplesFile, JSON.stringify(next, null, 2));
+}
+
+// Without an AI (no key, or it is busy): simple questions from the sheet's own IDs and columns
+export function fallbackExamples(chunks, layout) {
+  const questions = [];
+  for (const source of [...new Set(chunks.map((c) => c.source))]) {
+    const t = layout?.table(source);
+    if (!t) continue;
+    const name = layout.moduleName(source);
+    const first = t.rows[0]?.id.split('#')[1];
+    questions.push(`Give me all ${name} test cases`);
+    if (first) questions.push(`What does ${first} check?`);
+    if (t.role.result) questions.push(`Which ${name} test cases failed?`);
+    if (t.role.priority) questions.push(`Which ${name} test cases have the highest ${t.role.priority.toLowerCase()}?`);
+    if (t.role.type) questions.push(`List the negative ${name} test cases`);
+  }
+  if (!questions.length) questions.push(`Summarize ${chunks[0]?.file || 'this document'}`, 'What does this document cover?');
+  return questions.slice(0, 8);
 }

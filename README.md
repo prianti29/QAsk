@@ -7,7 +7,55 @@ Ask plain-English questions about your test cases, test plans, requirements and 
 > **Q:** "What happens after 5 failed login attempts?"
 > **A:** The warning *"Your account has exceeded allowed number of login attempts. Please try again in 1 hour."* should be shown on the 5th attempt [opencart-login.csv#TC_LF_012].
 
-Built with **Node.js + RAG (Retrieval-Augmented Generation) + Claude**.
+Built with **Node.js + RAG (Retrieval-Augmented Generation) + Claude or Gemini**.
+
+![TestDocs GPT answering "Which high priority login tests failed?" with a table of the 2 matching test cases, the filter used and the sources](assets/screenshot.png)
+
+*The code filters the 23 login test cases down to the 2 that match (Result = Fail, Priority = High) before the AI sees them. Every row cites the test case it came from, and the table can be copied or downloaded as Excel/CSV.*
+
+**Highlights**
+- **Hybrid search** (meaning + keywords) took the answer-quality suite from 8/11 to 11/11.
+- **The code does the exact work** (filtering by result, priority and type; counting; checking IDs) and **the AI does the explaining**, which cut input tokens by about 3×.
+- **Tested at three levels:** Vitest unit tests, Playwright browser tests in GitHub Actions, and an LLM-as-judge suite of 35 questions, 15 of them traps such as false premises, made-up IDs and prompt injection.
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+  subgraph Ingest["Ingest (npm run ingest)"]
+    D["docs/<br>.csv .md .pdf"] --> L["Load<br>1 chunk per CSV row"]
+    L --> E1["Embed locally<br>all-MiniLM-L6-v2"]
+    E1 --> I[("data/index.json")]
+  end
+
+  subgraph Ask["Ask (every question)"]
+    Q["Question"] --> R["Rewrite follow-up<br>into a standalone question"]
+    R --> H{"Hybrid search<br>vector + BM25<br>merged by RRF"}
+    I --> H
+    H -->|"normal question"| K["Top K chunks"]
+    H -->|"list question<br>(all / failed / negative…)"| F["Every row of the right sheet(s)<br>filtered by Result / Priority / Type<br>+ exact counts and ID check in code"]
+    K --> P["Prompt"]
+    F --> P
+    P --> M["Claude or Gemini<br>(src/llm.js)"]
+    M --> A["Streamed answer<br>with citations"]
+  end
+
+  A --> UI["Web UI (Express)<br>local or Vercel"]
+```
+
+---
+
+## What I learned
+
+- **Most wrong answers are retrieval problems, not model problems.** If the right chunk never reaches the model, no prompt can fix the answer. So I added a "Search only" mode, which shows the retrieved chunks without calling the AI. It made every bad answer easy to diagnose: either the right chunk was missing (retrieval) or it was there and misread (generation).
+- **Meaning-based search alone misses exact values.** Vector search couldn't match `P0`, `TC_LF_003` or "approved". Adding BM25 keyword search and merging the two rankings with Reciprocal Rank Fusion fixed all 3 misses (8/11 → 11/11).
+- **"Top K chunks" breaks on list questions.** *"Give me login test cases"* returned 3 of 23. List questions now get every row of the right sheet, and one CSV row = one chunk, so a test case is never cut in half.
+- **Let code do exact work and the LLM do language.** Models miscount when they scan 60 rows by eye. Filtering by Result, Priority and Type, counting, and checking whether an ID exists all happen in code. The model gets exact numbers to explain, and input tokens dropped about 3×.
+- **Negative tests find the real bugs.** Questions with false premises (*"Why did TC_LG_003 fail?"*, when it passed), made-up IDs, fields the sheet doesn't have, and prompt injection exposed problems that the positive questions never did. Two examples: keyword search didn't match *payment* with *Payments*, and the model asked users to "provide excerpts".
+- **Testing an AI app needs more than one kind of test.** Deterministic unit and browser tests run in CI on every push, with the AI mocked. A separate LLM-as-judge suite checks real answers, and I run it a few times, because answers vary from run to run. Writing the browser tests also found a UI bug: an empty answer left a blank chat bubble.
+- **Production details matter.** Busy-server errors (429/503) need retries and a fallback model. A public deploy needs a password, because every question spends API credit. Keeping all provider code in one file made it easy to switch between Claude and Gemini.
 
 ---
 
@@ -34,15 +82,18 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | File | Role |
 |---|---|
 | `src/config.js` | All settings in one place |
-| `src/loaders.js` | 1. Load .md / .txt / .pdf as text; .csv as one record per row |
+| `src/loaders.js` | 1. Load any document: text (.md .txt .pdf .docx .pptx .html …) or table rows (.csv, each Excel sheet, JSON lists) |
+| `src/indexer.js` | 2–3. Chunk and embed documents (used by ingest and by uploads) |
+| `src/uploads.js`, `src/blob-store.js` | Upload or delete one file from the page: indexed at once, kept in `docs/` locally or in Vercel Blob online |
 | `src/chunker.js` | 2. Split long text into overlapping chunks |
 | `src/embeddings.js` | 3. Embed (local model, free) + cosine similarity |
 | `src/vector-store.js` | 4. Store + 6. Hybrid search (merges meaning + keyword results) |
 | `src/keyword-search.js` | BM25 keyword scoring, used by the hybrid search |
+| `src/layout.js` | Learns each sheet's layout from the data: ID, title, result, priority and type columns, linked sheets, ID styles |
 | `src/rag.js` | 7. Rewrite follow-ups, pick chunks (list mode), prompt the AI and stream the answer |
 | `src/llm.js` | The only file that talks to the AI: Claude or Gemini, chosen by `AI_PROVIDER` |
 | `src/examples.js` | The AI writes example questions from the docs → `data/examples.json` |
-| `src/ingest.js` | Runs steps 1–4, then the example questions |
+| `src/ingest.js` | Runs steps 1–4 for all of `docs/`, then the example questions |
 | `src/search-cli.js`, `src/ask-cli.js`, `src/examples-cli.js` | Terminal commands |
 | `src/server.js` + `public/` | Chat web UI and its API |
 
@@ -97,6 +148,7 @@ npm start
 | `npm test` | Run all code tests: unit (Vitest) + end-to-end (Playwright) | No |
 | `npm run test:unit` | Unit tests only (about 1 second) | No |
 | `npm run test:e2e` | Browser tests of the chat page (needs `npm run ingest` once) | No |
+| `node scripts/screenshot.js` | Ask one real question and save `assets/screenshot.png` for this README | Yes |
 
 **Tip:** start with `npm run search`. It lets you watch the "R" in RAG on its own. If the right chunk isn't in the top results, Claude can't answer well. That is the #1 thing to debug in any RAG app.
 
@@ -104,13 +156,15 @@ npm start
 - **Ask box:** while you wait, animated dots and a live status line show what is happening (*Understanding your follow-up question… → Searching your documents… → Reading all 61 rows…*). The Ask button is disabled until the answer is done. The answer then streams in as Claude writes it, with tables and lists rendered from Markdown. Below it, one line such as **"Sources: 23 from opencart-login.csv"** opens (on click) into the list of chunks the AI read, and each chunk opens to show its text. Long lists stay collapsed, so a 61-row answer does not end with 61 lines.
 - **Follow-up questions:** the chat remembers your last 3 questions and answers. A follow-up like *"i want all test cases"* after a login question is first rewritten by Claude into a standalone question (*"all test cases for the login page"*) and that is what gets searched. The rewritten question is shown above the chunks. Reloading the page starts a fresh conversation.
 - **"List all" questions:** normally only the top `TOP_K` chunks are sent, but questions containing *all, every, list, give me, show me, how many*, result words like *failed, passed, blocked, not matched, differ, compare*, or priority words like *priority, high, medium, low*, switch to **list mode**. The app picks the table file(s) the question is about: **all of them** when the question says *all the sheets / all tabs / all modules / across / overall / in total* (for result questions, only the files that have a Result column), **every test case sheet** for *all test cases / all positive test cases / all negative tests* when no module is named, otherwise by name (e.g. *"login"* → `opencart-login.csv`), otherwise by search results. It sends **every row** of them (up to 100), and adds the best matches from other documents such as the overview. So *"give me login page test cases"* returns all 23, not 3. List-mode answers use `medium` effort instead of `low`, because filtering and counting many rows needs more care.
-- **Filtering rows in code:** when a list question names a **Result** (*failed, passed, blocked / not executed, not matched*) or a **Priority** value (*High, Medium, Low, P0…P4*), the code keeps only the matching rows before calling Claude. Filters combine: *"high priority login tests that failed"* → `Result = Fail and Priority = High` → 2 rows. The exact counts still cover every row, so *"18 of 23 passed"* stays known. Result filters only apply when the question is about test cases or runs, so *"What happens after 5 failed login attempts?"* is not filtered. The page shows the filter used ("Filtered by Result = Fail: 8 of 61 rows").
+- **Filtering rows in code:** when a list question names a **Result** (*failed, passed, blocked / not executed, not matched*) a **Priority** value (*High, Medium, Low, P0…P4*) or a **Type** (*positive, negative*), the code keeps only the matching rows before calling Claude. Filters combine: *"high priority login tests that failed"* → `Result = Fail and Priority = High` → 2 rows. The exact counts still cover every row, so *"18 of 23 passed"* stays known. Result filters only apply when the question is about test cases or runs, so *"What happens after 5 failed login attempts?"* is not filtered. The page shows the filter used ("Filtered by Result = Fail: 8 of 61 rows").
 
   | Question | Rows sent before → after | Input tokens before → after |
   |---|---|---|
   | Failed test cases from all sheets | 61 → 8 | 27,082 → 8,845 (3.1× fewer) |
   | High priority login tests that failed | 23 → 2 | 10,576 → 3,260 (3.2× fewer) |
   | Register tests with low priority | 27 → 10 | 12,145 → 5,427 (2.2× fewer) |
+- **Documents and upload:** the sidebar lists every indexed file. Add files with the paperclip next to the question box, the upload icon in the sidebar, or by dropping them anywhere on the page. Each file is read, split and embedded on the server (seconds; about a minute for a 2,000-row workbook) and can be asked about right away. The AI then writes example questions about the new file, and the buttons under the chat show them (*"Try asking about Pengine_API_TestCases.xlsx"*). Hover a file and click the bin to delete it (it asks first). Max 4 MB per file.
+- **Ask about (which documents answer):** the picker next to the question box limits a chat to one document, or to the files you just uploaded. After an upload it switches to the new file(s) on its own, so *"give me login test cases"* answers from your new sheet, not from an older project with a `login` file. Choose **All documents** to search everything. Each chat remembers its choice.
 - **Search only (no AI):** shows the retrieved chunks without calling Claude. It's free and needs no API key.
 - **Example question buttons:** 4 are picked at random from `data/examples.json`, which Claude writes from your docs during `npm run ingest` (or `npm run examples`), so the buttons match whatever is in `docs/`. If that file is missing, for example because ingest ran without a key, built-in defaults are shown.
 
@@ -129,7 +183,8 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
 | `PORT` | `.env` | `3000` | Web server port |
 | `HOST` | `.env` | `127.0.0.1` | Only this computer can open the app. `0.0.0.0` opens it to your whole network: set `APP_PASSWORD` too, because every question spends your API credit |
-| `APP_PASSWORD` | `.env` / Vercel | — (no password) | The page asks for it once (kept in that browser) before search or answers work |
+| `APP_PASSWORD` | `.env` / Vercel | — (no password) | The page asks for it once (kept in that browser) before search, answers, uploads or deletes work |
+| `BLOB_READ_WRITE_TOKEN` | Vercel (set for you) | — | Turns on keeping uploads in Vercel Blob. Set when you connect a Blob store (see *Deploy to Vercel*) |
 | `chunkSize` / `chunkOverlap` | `src/config.js` | 800 / 150 characters | How free-text documents are split (CSV rows are never split) |
 | `embeddingModel` | `src/config.js` | `Xenova/all-MiniLM-L6-v2` | Local embedding model |
 
@@ -160,10 +215,37 @@ That's 95 chunks in total. **Each CSV row becomes one chunk**, cited by its firs
 > They exist so you can try questions like *"give me login page failed test cases"*. Replace them with real results after running the tests. (The Login tab's one-column shift has also been fixed in the sheet.)
 >
 > **Priority:** every test case also has a **High / Medium / Low** priority in the sheet and the CSVs: 26 High, 17 Medium, 18 Low. (Separate from the scenario priority P0–P4.) These are suggested values; adjust them in the sheet and re-import.
+>
+> **Type:** every test case is also marked **Positive** (valid input, the normal flow) or **Negative** (invalid input, errors, limits, security): 23 Negative, 38 Positive. So *"give me negative test cases"* is filtered by code and gives the same 23 rows every time, instead of the AI deciding which ones count.
 
-In list mode the app also **counts the Result and Priority columns in code** and gives Claude an exact summary (for example `Result Fail: 4 (TC_LF_012, …)` and `Result Fail + Priority High: 2 (TC_LF_012, TC_LF_018)`). When several sheets are listed, it counts per sheet too (`opencart-login.csv · Result Fail: 4`). Without these counts, Claude sometimes miscounted when scanning many rows by eye: a good example of letting code do exact work and the LLM do the explaining.
+In list mode the app also **counts the Result, Priority and Type columns in code** and gives Claude an exact summary (for example `Result Fail: 4 (TC_LF_012, …)` and `Result Fail + Priority High: 2 (TC_LF_012, TC_LF_018)`). When several sheets are listed, it counts per sheet too (`opencart-login.csv · Result Fail: 4`). Without these counts, Claude sometimes miscounted when scanning many rows by eye: a good example of letting code do exact work and the LLM do the explaining.
 
 The same idea is used for **IDs**: when a question names a test case or scenario ID, the code checks it against every document. *"Give me TC_LF_099"* then gets a definite answer: it doesn't exist, and Login IDs run TC_LF_001–TC_LF_023.
+
+### Supported files
+
+| Kind | Files | How it is indexed |
+|---|---|---|
+| Spreadsheets | `.xlsx` `.xlsm` `.xls` `.ods` `.csv` `.tsv` | One chunk per row. Each Excel sheet is its own document (`plan.xlsx › Login`). A title row above the headers is skipped, and the ID column is found even when it isn't first or has no header (a ✔ column before it is skipped) |
+| Documents | `.pdf` `.docx` `.pptx` `.odt` `.odp` | Text (Word tables keep their cells, slides are read in order), split into chunks |
+| Text | `.md` `.txt` `.feature` (Gherkin) `.html` `.json` `.xml` `.yaml` `.log` … | Text; a JSON list of objects (a test tool export) becomes table rows |
+
+Not supported: images and scanned PDFs (there is no text to read without OCR), and old `.doc` / `.ppt` files (save them as `.docx` / `.pptx`).
+
+There are two ways to add files:
+- **Upload on the page** (above). On your computer the file is saved into `docs/` and added to `data/index.json`. On Vercel it is saved in a Vercel Blob store (see *Deploy to Vercel*), so it stays after restarts and redeploys.
+- **Put them in `docs/`** and run `npm run ingest` (or push: Vercel rebuilds the index on deploy). On Vercel these show as part of the app and can only be removed by deleting them from `docs/`.
+
+### Using your own test case sheets
+
+Nothing in the code is tied to OpenCart. Upload any test case sheets (or put them in `docs/`), and `src/layout.js` works out the layout from the data:
+
+- **Columns by meaning, not position:** a *Result / Status / Outcome* column, a *Priority / Severity* column, a *Type / Category* column and a title (*Title / Summary / Name*, else the first text column). Filters like *"failed"*, *"critical"* or *"negative"* then use your column names and values (`Status = Failed`, `Severity = Critical`).
+- **Linked sheets:** a column whose values start with another sheet's IDs (for example *Requirement: REQ-2* or *Test Scenario: TS_002*) links the two, so *"test cases for REQ-2"* finds them. A sheet others link to is treated as a list (scenarios, requirements), not as test cases.
+- **ID styles:** `TC_LF_001`, `CHK-01`, `LOGIN01`… are learned from the first column, so loosely typed IDs (*"chk 3"* → `CHK-03`) are fixed and unknown IDs get *"not found, did you mean…"*.
+- **Module names** come from the file names (`shop-cart.csv` → *Cart*), minus the words all files share.
+
+`tests/fixtures/other-project/` is a small example with a different layout, checked by `tests/unit/other-layout.test.js`.
 
 ### Updating after the sheet changes
 1. In Google Sheets, open a tab and go to **File → Download → Comma-separated values (.csv)**.
@@ -205,6 +287,7 @@ The repo is ready for Vercel: `vercel.json` builds the search index from `docs/`
    | `GOOGLE_API_KEY` | your Gemini key |
    | `APP_PASSWORD` | a password you choose (the site is public, so always set one) |
 4. Click **Deploy**. Every push to `main` deploys again.
+5. **To keep uploaded files** (one time): in the project, open **Storage → Create Database → Blob**, choose **Private** access, and connect it to the project. Vercel adds `BLOB_READ_WRITE_TOKEN` for you. Then **Redeploy**. Without a Blob store, uploads on the site fail with an error (a Vercel function can't keep files on its own disk).
 
 Notes: the first question after a quiet period is slower (the function starts and loads the embedding model). After changing `docs/`, just push; the index is rebuilt on deploy. Example questions come from the committed `data/examples.json` (run `npm run examples` locally to refresh them).
 
@@ -213,11 +296,12 @@ Notes: the first question after a quiet period is slower (the function starts an
 ## Project structure
 
 ```
-├── docs/                 ← documents that get indexed (OpenCart test cases)
+├── docs/                 ← documents that get indexed (OpenCart test cases; local uploads land here too)
 ├── src/                  ← the app (see the table at the top)
 ├── public/               ← chat web page (index.html, app.js, style.css)
+├── assets/               ← README screenshot
 ├── api/index.js          ← Vercel entry: serves the app in src/app.js
-├── scripts/              ← vercel-build.js (index + page scripts on deploy)
+├── scripts/              ← vercel-build.js (index + page scripts on deploy), screenshot.js
 ├── vercel.json           ← Vercel build and function settings
 ├── data/
 │   ├── examples.json     ← example questions for the UI (committed)
@@ -335,9 +419,8 @@ When an answer is wrong, use **Search only** with the same question:
 
 ## Next steps
 - Swap `data/index.json` for a real vector DB (**ChromaDB**, **pgvector**, **Pinecone**).
-- Add **.docx** and **.xlsx** support (`mammoth`, `exceljs`).
 - Sync directly from Google Sheets instead of downloading CSVs.
-- Add an upload button in the UI.
+- Read text from images and scanned PDFs (OCR), or let the AI read screenshots of bugs.
 - Grow `eval/questions.json` to 30+ cases and run `npm run eval` in GitHub Actions on every push.
 
 ## Notes
@@ -346,3 +429,7 @@ When an answer is wrong, use **Search only** with the same question:
 - **How each provider is called** (all in `src/llm.js`):
   - **Claude:** `effort: low` (`medium` for list questions), and server-side **fallbacks**, so if the model declines a request the API retries on a fallback model automatically.
   - **Gemini:** the same idea through its **thinking level** (`LOW` / `MEDIUM`). Busy-server errors (429/503) are retried twice, a few seconds apart, for both providers.
+
+## License
+
+[MIT](LICENSE) © 2026 Prianti Banik

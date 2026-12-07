@@ -6,12 +6,16 @@ const searchOnly = document.getElementById('search-only');
 const examplesBox = document.getElementById('examples');
 const EXAMPLES_SHOWN = 4;
 
-// Show a random few of the example questions as buttons
+// Show a random few of the example questions as buttons, with what they are about
 let lastExamples = null;
-function renderExamples(list) {
-  lastExamples = list;
+function renderExamples(list, about = '') {
+  lastExamples = { list, about };
   const picked = [...list].sort(() => Math.random() - 0.5).slice(0, EXAMPLES_SHOWN);
-  examplesBox.replaceChildren(...picked.map((q) => {
+  const title = document.createElement('p');
+  title.className = 'examples-title';
+  title.textContent = about ? `Try asking about ${about}:` : '';
+  title.hidden = !about;
+  examplesBox.replaceChildren(title, ...picked.map((q) => {
     const b = document.createElement('button');
     b.type = 'button';
     b.textContent = q;
@@ -35,16 +39,34 @@ const FALLBACK_EXAMPLES = [
   'Which P0 and P1 scenarios have no detailed test cases yet?',
 ];
 
-fetch('/api/examples')
-  .then((r) => {
-    if (!r.ok) throw new Error(`HTTP ${r.status}`);
-    return r.json();
-  })
-  .then((list) => renderExamples(Array.isArray(list) && list.length ? list : FALLBACK_EXAMPLES))
-  .catch((err) => {
-    console.warn('Could not load example questions, using defaults:', err.message);
-    renderExamples(FALLBACK_EXAMPLES);
-  });
+// The newest uploaded file's questions if there is one, else the ones about docs/
+function loadExamples() {
+  return fetch('/api/examples', { headers: { 'x-app-password': localStorage.getItem('testdocs-password') || '' } })
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
+    .then((data) => {
+      exampleData = data;
+      showScopeExamples();
+    })
+    .catch((err) => {
+      console.warn('Could not load example questions, using defaults:', err.message);
+      renderExamples(FALLBACK_EXAMPLES);
+    });
+}
+loadExamples();
+
+// The chosen file's questions; for all documents (or a file without its own) the newest
+// upload's, else the ones about docs/
+let exampleData = null;
+function showScopeExamples() {
+  if (!exampleData) return;
+  const withQuestions = (exampleData.files || []).filter((f) => f.questions?.length);
+  const chosen = withQuestions.find((f) => scope.includes(f.file)) || (scope.length ? null : withQuestions[0]);
+  if (chosen) renderExamples(chosen.questions, chosen.file);
+  else renderExamples(exampleData.questions?.length ? exampleData.questions : FALLBACK_EXAMPLES);
+}
 
 function addMessage(cls, text = '', scroll = true) {
   const div = document.createElement('div');
@@ -67,7 +89,7 @@ const STORE_KEY = 'testdocs-gpt.chats.v1';
 const OLD_STORE_KEY = 'testdocs-gpt.chat.v1'; // one conversation, before the Chats list
 const MAX_CHATS = 30;
 const MAX_TURNS = 50;
-let chats = [];      // [{ id, created, updated, turns: [...] }]
+let chats = [];      // [{ id, created, updated, turns: [...], scope: [files] }]
 let current = null;  // the open chat; null for a new chat with no questions yet
 const currentTurns = () => current?.turns ?? [];
 
@@ -124,7 +146,7 @@ function newId() {
 // Add a finished turn to the open chat (a new chat is created by its first question)
 function recordTurn(turn) {
   if (!current) {
-    current = { id: newId(), created: Date.now(), turns: [] };
+    current = { id: newId(), created: Date.now(), turns: [], scope };
     chats.push(current);
   }
   current.turns.push(turn);
@@ -411,6 +433,8 @@ function finishAnswer(bot, answer, answerText, error) {
 // Show a chat (or an empty new chat when c is null) and make it the one questions go to
 function showChat(c) {
   current = c;
+  // An old chat asks about what it asked about before; a new chat keeps the current choice
+  if (c) setScope(Array.isArray(c.scope) ? c.scope : [], false);
   pendingDelete = null;
   chat.replaceChildren();
   currentTurns().forEach(renderTurn);
@@ -548,31 +572,243 @@ document.addEventListener('keydown', (e) => {
 newChatButton.addEventListener('click', () => {
   if (busy) return;
   if (current) showChat(null);
-  if (lastExamples) renderExamples(lastExamples);
+  if (lastExamples) renderExamples(lastExamples.list, lastExamples.about);
   input.value = '';
   closeDrawer();
   input.focus();
 });
 
-loadChats();
-showChat(current);
 
-// POST as JSON. If the server has a password (APP_PASSWORD), ask for it once,
-// keep it in this browser and try again.
+// Calls the API. If the server has a password (APP_PASSWORD), ask for it once,
+// keep it in this browser and try again. ask: false = don't prompt, just return the 401.
 const PASSWORD_KEY = 'testdocs-password';
-async function post(url, body) {
+async function api(url, init = {}, { ask = true } = {}) {
   for (let attempt = 0; ; attempt++) {
     const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-app-password': localStorage.getItem(PASSWORD_KEY) || '' },
-      body: JSON.stringify(body),
+      ...init,
+      headers: { ...init.headers, 'x-app-password': localStorage.getItem(PASSWORD_KEY) || '' },
     });
-    if (res.status !== 401) return res;
+    // Just unlocked with a password: the documents list can load now
+    if (attempt && res.status !== 401) setTimeout(loadDocs);
+    if (res.status !== 401 || !ask) return res;
     const password = window.prompt(attempt ? 'Wrong password. Try again:' : 'This app needs a password:');
     if (!password) throw new Error('A password is needed to use this app.');
     localStorage.setItem(PASSWORD_KEY, password);
   }
 }
+const post = (url, body) => api(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+
+// ---- Documents: the list in the sidebar, upload (button, paperclip or drop), delete ----
+const docsList = document.getElementById('docs-list');
+const docsCount = document.getElementById('docs-count');
+const fileInput = document.getElementById('file-input');
+const uploadStatus = document.getElementById('upload-status');
+const dropOverlay = document.getElementById('drop-overlay');
+const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
+let docs = { files: [], supported: [], maxBytes: 4 * 1024 * 1024 };
+let pendingDocDelete = null; // the file whose row is asking "Delete?"
+let uploading = false;
+
+function showUploadStatus(text, kind = '') {
+  uploadStatus.hidden = !text;
+  uploadStatus.textContent = text;
+  uploadStatus.className = `upload-status ${kind}`;
+}
+
+async function loadDocs(ask = false) {
+  try {
+    const res = await api('/api/files', {}, { ask });
+    if (res.status === 401) {
+      docsList.innerHTML = '<li class="chat-empty">Ask a question to unlock (password).</li>';
+      return;
+    }
+    docs = await res.json();
+    if (docs.supported?.length) fileInput.accept = docs.supported.join(',');
+    renderDocs();
+  } catch { /* offline: keep the old list */ }
+}
+
+function renderDocs() {
+  docsCount.textContent = docs.files.length ? `(${docs.files.length})` : '';
+  renderScope();
+  const rows = docs.files.map((f) => {
+    const li = document.createElement('li');
+    li.className = 'doc-item';
+    if (f.name === pendingDocDelete) {
+      li.classList.add('confirming');
+      const ask = document.createElement('span');
+      ask.className = 'chat-confirm-text';
+      ask.textContent = 'Delete this file?';
+      li.title = f.name;
+      li.append(ask,
+        button('chat-confirm-yes', 'Delete', () => deleteDoc(f.name)),
+        button('chat-confirm-no', 'Cancel', () => { pendingDocDelete = null; renderDocs(); }));
+      return li;
+    }
+    const name = document.createElement('span');
+    name.className = 'doc-name';
+    name.innerHTML = FILE_ICON;
+    name.append(f.name);
+    name.title = `${f.name}: ${f.chunks} ${f.chunks === 1 ? 'chunk' : 'chunks'}${f.builtIn ? ' (comes with the app)' : ''}`;
+    li.append(name);
+    if (!f.builtIn) {
+      const del = button('chat-delete icon-btn', '', () => {
+        pendingDocDelete = f.name;
+        renderDocs();
+        docsList.querySelector('.chat-confirm-no')?.focus();
+      });
+      del.innerHTML = TRASH_ICON;
+      del.title = 'Delete document';
+      del.setAttribute('aria-label', `Delete document: ${f.name}`);
+      li.append(del);
+    }
+    return li;
+  });
+  if (!rows.length) {
+    const empty = document.createElement('li');
+    empty.className = 'chat-empty';
+    empty.textContent = 'No documents yet. Upload test cases, plans or bug reports.';
+    rows.push(empty);
+  }
+  docsList.replaceChildren(...rows);
+}
+
+// ---- "Ask about": which documents answers come from (all, one file, or a new upload) ----
+const scopeSelect = document.getElementById('scope');
+let scope = []; // file names; empty = all documents
+
+function setScope(files, save = true) {
+  const known = new Set(docs.files.map((f) => f.name));
+  // Before the list has loaded every name is kept; later, deleted files drop out
+  scope = docs.files.length ? files.filter((f) => known.has(f)) : [...files];
+  if (save && current) { current.scope = scope; saveChats(); }
+  renderScope();
+  showScopeExamples();
+}
+
+function renderScope() {
+  if (docs.files.length) {
+    const kept = scope.filter((f) => docs.files.some((d) => d.name === f));
+    if (kept.length !== scope.length) scope = kept;
+  }
+  const option = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
+  const options = [option('', 'All documents')];
+  if (scope.length > 1) options.push(option('__several', `${scope.length} files: ${scope.join(', ')}`));
+  for (const f of docs.files) options.push(option(f.name, f.name));
+  scopeSelect.replaceChildren(...options);
+  scopeSelect.value = scope.length > 1 ? '__several' : scope[0] || '';
+  scopeSelect.title = scope.length ? `Answers come only from: ${scope.join(', ')}` : 'Answers come from all documents';
+  scopeSelect.closest('.scope').classList.toggle('limited', scope.length > 0);
+}
+
+scopeSelect.addEventListener('change', () => {
+  if (scopeSelect.value === '__several') return;
+  setScope(scopeSelect.value ? [scopeSelect.value] : []);
+});
+
+async function deleteDoc(name) {
+  pendingDocDelete = null;
+  try {
+    const res = await api(`/api/files/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error);
+    showUploadStatus(`Deleted ${name}.`, 'ok');
+    loadExamples(); // its example questions are gone too
+  } catch (err) {
+    showUploadStatus(err.message, 'error');
+  }
+  loadDocs();
+}
+
+const extOf = (name) => (name.match(/\.[^.]+$/)?.[0] || '').toLowerCase();
+
+// One file at a time: each is read, split and indexed on the server before the next
+async function uploadFiles(files) {
+  if (uploading || !files.length) return;
+  uploading = true;
+  const added = [];
+  const addedNames = [];
+  const failed = [];
+  try {
+    for (const [i, file] of [...files].entries()) {
+      const count = files.length > 1 ? ` (${i + 1} of ${files.length})` : '';
+      if (docs.supported.length && !docs.supported.includes(extOf(file.name))) {
+        failed.push(`${file.name}: this file type can't be read`);
+        continue;
+      }
+      if (file.size > docs.maxBytes) {
+        failed.push(`${file.name}: too big (limit ${Math.round(docs.maxBytes / 1024 / 1024)} MB)`);
+        continue;
+      }
+      const big = file.size > 200 * 1024 ? ' Large files take a minute or two.' : '';
+      showUploadStatus(`Reading and indexing ${file.name}${count}…${big}`, 'busy');
+      try {
+        const res = await api('/api/files', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/octet-stream', 'x-file-name': encodeURIComponent(file.name) },
+          body: file,
+        });
+        const data = await res.json().catch(() => ({ error: `Upload failed (${res.status})` }));
+        if (!res.ok) throw new Error(data.error);
+        added.push(`${data.name} (${data.chunks} ${data.chunks === 1 ? 'chunk' : 'chunks'})`);
+        addedNames.push(data.name);
+      } catch (err) {
+        failed.push(err.message);
+      }
+    }
+    // Example questions about the (last) new file, so the buttons ask about it
+    // New documents: the chat now answers from them (the picker can switch back to all)
+    if (addedNames.length) {
+      await loadDocs(); // the picker must know the new files first
+      setScope(addedNames);
+    }
+    const newest = addedNames.at(-1);
+    if (newest) {
+      showUploadStatus(`Writing example questions about ${newest}…`, 'busy');
+      try {
+        const res = await api(`/api/files/${encodeURIComponent(newest)}/examples`, { method: 'POST' });
+        const data = await res.json();
+        if (res.ok && data.questions?.length) renderExamples(data.questions, data.file);
+      } catch { /* keep the old buttons */ }
+    }
+  } finally {
+    uploading = false;
+    fileInput.value = '';
+  }
+  const parts = [];
+  if (added.length) {
+    parts.push(`Added ${added.join(', ')}. Answers now come from ${added.length > 1 ? 'these files' : 'this file'} only; choose "All documents" in "Ask about" to use everything.`);
+  }
+  if (failed.length) parts.push(failed.join(' · '));
+  showUploadStatus(parts.join(' '), failed.length ? 'error' : 'ok');
+  loadDocs();
+}
+
+for (const id of ['upload-btn', 'attach-btn']) {
+  document.getElementById(id).addEventListener('click', () => fileInput.click());
+}
+fileInput.addEventListener('change', () => uploadFiles(fileInput.files));
+
+// Drop files anywhere on the page
+let dragDepth = 0;
+const hasFiles = (e) => [...(e.dataTransfer?.types || [])].includes('Files');
+window.addEventListener('dragenter', (e) => { if (hasFiles(e)) { dragDepth++; dropOverlay.hidden = false; } });
+window.addEventListener('dragleave', (e) => { if (hasFiles(e) && --dragDepth <= 0) { dragDepth = 0; dropOverlay.hidden = true; } });
+window.addEventListener('dragover', (e) => { if (hasFiles(e)) e.preventDefault(); });
+window.addEventListener('drop', (e) => {
+  if (!hasFiles(e)) return;
+  e.preventDefault();
+  dragDepth = 0;
+  dropOverlay.hidden = true;
+  uploadFiles(e.dataTransfer.files);
+});
+document.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape' && pendingDocDelete) { pendingDocDelete = null; renderDocs(); }
+});
+// Start: the saved chats, then the documents (which fill the "Ask about" picker)
+loadChats();
+showChat(current);
+loadDocs();
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -587,7 +823,7 @@ form.addEventListener('submit', async (e) => {
 
   try {
     if (turn.mode === 'search') {
-      const res = await post('/api/search', { question });
+      const res = await post('/api/search', { question, files: scope });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error);
       loading.remove();
@@ -597,7 +833,7 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    const res = await post('/api/ask', { question, history });
+    const res = await post('/api/ask', { question, history, files: scope });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';

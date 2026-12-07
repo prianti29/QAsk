@@ -23,6 +23,17 @@
       </button>
       <!-- Filled by app.js: saved conversations, grouped by date -->
       <nav id="chat-list" class="chat-list" aria-label="Previous chats"></nav>
+
+      <!-- The indexed documents: upload more, or delete one -->
+      <section class="docs-panel" aria-labelledby="docs-title">
+        <div class="docs-head">
+          <h2 id="docs-title" class="docs-title">Documents <span id="docs-count"></span></h2>
+          <button type="button" id="upload-btn" class="icon-btn" aria-label="Upload documents" title="Upload documents">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
+          </button>
+        </div>
+        <ul id="docs-list" class="docs-list"></ul>
+      </section>
     </aside>
     <div id="scrim" class="scrim" hidden></div>
 
@@ -44,13 +55,30 @@
         <div class="examples" id="examples"></div>
 
         <form id="ask-form">
-          <input id="question" placeholder="Ask about your QA docs..." autocomplete="off" required />
-          <label class="toggle"><input type="checkbox" id="search-only" /> Search only (no AI)</label>
-          <button type="submit">Ask</button>
+          <p id="upload-status" class="upload-status" role="status" hidden></p>
+          <!-- One box: the question on top, the tools under it -->
+          <div class="composer">
+            <input id="question" placeholder="Ask about your QA docs..." autocomplete="off" required />
+            <div class="composer-bar">
+              <button type="button" id="attach-btn" class="icon-btn attach" aria-label="Upload documents" title="Upload documents (or drop files on the page)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 11.5l-8.2 8.2a5 5 0 0 1-7.1-7.1l8.6-8.6a3.3 3.3 0 0 1 4.7 4.7l-8.6 8.6a1.7 1.7 0 0 1-2.4-2.4l7.9-7.9"/></svg>
+              </button>
+              <input type="file" id="file-input" multiple hidden />
+              <label class="scope" title="Which documents the answers come from">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>
+                <select id="scope" aria-label="Ask about"><option value="">All documents</option></select>
+              </label>
+              <label class="toggle"><input type="checkbox" id="search-only" /> Search only (no AI)</label>
+              <button type="submit" class="send" aria-label="Ask" title="Ask (Enter)">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 19V5M6 11l6-6 6 6"/></svg>
+              </button>
+            </div>
+          </div>
         </form>
       </main>
     </div>
   </div>
+  <div id="drop-overlay" class="drop-overlay" hidden><div>Drop files to add them to your documents</div></div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>

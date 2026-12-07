@@ -1,0 +1,28 @@
+{
+  "Pengine_API_TestCases.xlsx": {
+    "added": 1796617555233,
+    "questions": [
+      "What is the expected status code for signing in with a valid super admin email?",
+      "What error message is returned when creating a super admin that already exists?",
+      "What is the expected status code when accessing current seller with admin token?",
+      "What error is expected when adding a payment method without paymentMethodId?",
+      "What is the URL for retrieving stores ordered by createdAt in ascending order?",
+      "What expected response status is returned when getting inventory products with an invalid token?",
+      "What is the expected HTTP status when creating a catalog product category without a name?",
+      "What is the expected error message when attempting to update a current seller's email?"
+    ]
+  },
+  "Pengine_API_TestCases.xlsx - AUTH.csv": {
+    "added": 1796632452486,
+    "questions": [
+      "What is the expected HTTP status for super admin sign-in with valid credentials?",
+      "What response status is expected when a seller signs up with an existing email?",
+      "What error message is returned for a short password during seller sign-in?",
+      "What is the expected HTTP status when using an invalid request method for seller sign-up?",
+      "What expected content is returned for a successful super admin sign-in?",
+      "What are the prerequisites for testing seller sign up in Postman?",
+      "What HTTP status code is expected for seller sign in for store with admin access?",
+      "What message is returned when an email field is missing during super admin sign-in?"
+    ]
+  }
+}

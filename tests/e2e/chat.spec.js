@@ -498,3 +498,82 @@ test('a conversation saved before the chat list becomes the first chat', async (
   await expect(page.locator('#chat-list .chat-open')).toHaveText(['old question']);
   expect(await page.evaluate(() => localStorage.getItem('testdocs-gpt.chat.v1'))).toBeNull();
 });
+
+test('lists the indexed documents in the sidebar', async ({ page }) => {
+  await page.goto('/');
+  const docs = page.getByRole('region', { name: /Documents/ });
+  await expect(docs.getByText('opencart-login.csv')).toBeVisible();
+  await expect(docs.getByRole('heading')).toHaveText(/Documents \(\d+\)/);
+});
+
+test('uploads files from the paperclip, then deletes one after confirming', async ({ page }) => {
+  // Mocked, so the test never changes docs/
+  let files = [{ name: 'opencart-login.csv', chunks: 23, builtIn: false }];
+  const uploaded = [];
+  await page.route('**/api/files**', async (route) => {
+    const req = route.request();
+    if (req.url().endsWith('/examples')) {
+      return route.fulfill({ json: { file: 'Payment tests.csv', questions: ['What does PAY-1 check?'], byAI: true } });
+    }
+    if (req.method() === 'GET') {
+      return route.fulfill({ json: { files, supported: ['.csv', '.xlsx', '.docx'], maxBytes: 4 * 1024 * 1024 } });
+    }
+    if (req.method() === 'POST') {
+      const name = decodeURIComponent(req.headers()['x-file-name']);
+      uploaded.push({ name, body: req.postData() });
+      files = [...files, { name, chunks: 2, builtIn: false }];
+      return route.fulfill({ json: { name, chunks: 2, sources: [name] } });
+    }
+    files = files.filter((f) => !req.url().endsWith(encodeURIComponent('Payment tests.csv')) || f.name !== 'Payment tests.csv');
+    return route.fulfill({ json: { ok: true } });
+  });
+  await page.goto('/');
+
+  const chooser = page.waitForEvent('filechooser');
+  await page.getByRole('button', { name: 'Upload documents' }).last().click();
+  await (await chooser).setFiles([
+    { name: 'Payment tests.csv', mimeType: 'text/csv', buffer: Buffer.from('ID,Title\nPAY-1,Pay by card\nPAY-2,Refund') },
+    { name: 'photo.png', mimeType: 'image/png', buffer: Buffer.from('png') },
+  ]);
+
+  await expect(page.getByRole('status')).toHaveText(/Added Payment tests\.csv \(2 chunks\)\..*photo\.png: this file type can't be read/);
+  expect(uploaded).toEqual([{ name: 'Payment tests.csv', body: 'ID,Title\nPAY-1,Pay by card\nPAY-2,Refund' }]);
+  const docs = page.getByRole('region', { name: /Documents/ });
+  await expect(docs.getByText('Payment tests.csv')).toBeVisible();
+  // Answers now come from the new file only
+  await expect(page.getByLabel('Ask about')).toHaveValue('Payment tests.csv');
+  // The example buttons now ask about the new file
+  await expect(page.getByText('Try asking about Payment tests.csv:')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'What does PAY-1 check?' })).toBeVisible();
+
+  await docs.getByText('Payment tests.csv').hover();
+  await docs.getByRole('button', { name: 'Delete document: Payment tests.csv' }).click();
+  await docs.getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText('Deleted Payment tests.csv.');
+  await expect(docs.getByText('Payment tests.csv')).toHaveCount(0);
+});
+
+test('"Ask about" limits a chat to one document, and each chat remembers its choice', async ({ page }) => {
+  const sent = [];
+  await mockAsk(page, askStream({ text: 'Answer.' }), { onRequest: (body) => sent.push(body.files) });
+  await page.goto('/');
+  const picker = page.getByLabel('Ask about');
+  await expect(picker.locator('option', { hasText: 'opencart-login.csv' })).toHaveCount(1);
+
+  await askQuestion(page, 'give me test cases');
+  expect(sent.at(-1)).toEqual([]); // all documents
+
+  await picker.selectOption('opencart-login.csv');
+  await askQuestion(page, 'give me test cases');
+  expect(sent.at(-1)).toEqual(['opencart-login.csv']);
+
+  // A reload keeps the chat's choice; a new chat keeps the current one until changed
+  await page.reload();
+  await expect(picker).toHaveValue('opencart-login.csv');
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await picker.selectOption('');
+  await askQuestion(page, 'and now everything');
+  expect(sent.at(-1)).toEqual([]);
+  await page.locator('.chat-open').filter({ hasText: 'give me test cases' }).click();
+  await expect(picker).toHaveValue('opencart-login.csv');
+});

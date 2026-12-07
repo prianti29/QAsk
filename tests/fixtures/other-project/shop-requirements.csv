@@ -1,0 +1,5 @@
+Req ID,Requirement,Priority
+REQ-1,Customers can pay by card,Must
+REQ-2,Customers can use coupons,Should
+REQ-3,Customers can pay by bank transfer,Could
+REQ-4,Customers can manage the cart,Must
