@@ -623,3 +623,24 @@ test('"Ask about" lists each sheet of a workbook like a file and can limit a cha
   await askQuestion(page, 'give me all test cases');
   expect(sent.at(-1)).toEqual(['plan.xlsx › Products']);
 });
+
+test('after switching "Ask about", follow-ups ignore questions about the other documents', async ({ page }) => {
+  const sent = [];
+  await mockAsk(page, askStream({ text: 'Answer.' }), { onRequest: (body) => sent.push(body) });
+  await page.goto('/');
+  const picker = page.getByLabel('Ask about');
+  await picker.selectOption('opencart-register.csv');
+  await askQuestion(page, 'give me positive test cases');
+  await expect(page.locator('.msg.bot')).toHaveCount(1);
+
+  await picker.selectOption('opencart-login.csv');
+  await askQuestion(page, 'give me failed test cases');
+  await expect(page.locator('.msg.bot')).toHaveCount(2);
+  expect(sent[1].files).toEqual(['opencart-login.csv']);
+  expect(sent[1].history).toEqual([]); // the register question isn't carried over
+
+  await picker.selectOption('opencart-register.csv');
+  await askQuestion(page, 'and the negative ones?');
+  await expect(page.locator('.msg.bot')).toHaveCount(3);
+  expect(sent[2].history.map((h) => h.question)).toEqual(['give me positive test cases']);
+});

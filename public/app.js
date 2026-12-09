@@ -83,8 +83,7 @@ function addMessage(cls, text = '', scroll = true) {
   return div;
 }
 
-// Earlier turns, sent with each question so follow-ups ("i want all of them") work.
-const history = [];
+// How many earlier turns are sent with each question, so follow-ups ("i want all of them") work
 const HISTORY_SENT = 3;
 
 // Conversations are kept in this browser (localStorage), so a reload doesn't clear them,
@@ -167,6 +166,8 @@ function recordTurn(turn) {
 }
 
 // Follow-up history: the last few turns that got an answer
+const sameScope = (a, b) => a.length === b.length && a.every((x) => b.includes(x));
+
 function historyFrom(list) {
   return list.filter((t) => t.mode === 'ask' && t.text && !t.error)
     .slice(-HISTORY_SENT).map((t) => ({ question: t.question, answer: t.text }));
@@ -447,8 +448,6 @@ function showChat(c) {
   pendingDelete = null;
   chat.replaceChildren();
   currentTurns().forEach(renderTurn);
-  history.length = 0;
-  history.push(...historyFrom(currentTurns()));
   if (chat.lastElementChild) chat.lastElementChild.scrollIntoView({ block: 'end' });
   saveChats();
   renderChatList();
@@ -879,7 +878,7 @@ form.addEventListener('submit', async (e) => {
   const bot = addMessage('bot');
   let loading = addLoading(bot, 'Searching your documents…');
   setBusy(true);
-  const turn = { question, mode: searchOnly.checked ? 'search' : 'ask' };
+  const turn = { question, mode: searchOnly.checked ? 'search' : 'ask', scope: [...scope] };
 
   try {
     if (turn.mode === 'search') {
@@ -893,7 +892,10 @@ form.addEventListener('submit', async (e) => {
       return;
     }
 
-    const res = await post('/api/ask', { question, history, files: scope });
+    // Follow-ups only build on earlier questions about the same documents: after switching
+    // "Ask about" from OpenCart to Pengine, "give me failed test cases" means Pengine's
+    const sameDocs = currentTurns().filter((t) => sameScope(t.scope || [], scope));
+    const res = await post('/api/ask', { question, history: historyFrom(sameDocs), files: scope });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
@@ -939,10 +941,6 @@ form.addEventListener('submit', async (e) => {
     loading.remove();
     turn.text = answerText;
     finishAnswer(bot, answer, answerText, turn.error);
-    if (!turn.error && answerText) {
-      history.push({ question, answer: answerText });
-      if (history.length > HISTORY_SENT) history.shift();
-    }
   } catch (err) {
     loading.remove();
     bot.classList.add('error');
