@@ -35,7 +35,8 @@ export async function readBaseIndex() {
 }
 
 // ---- Which documents a question may use ----------------------------------------
-// The page can limit a chat to some files ("Ask about: Pengine_API_TestCases.xlsx").
+// The page can limit a chat to some files or sheets ("Ask about: Pengine_API_TestCases.xlsx",
+// or just its "Pengine_API_TestCases.xlsx › Products" sheet).
 // withScope() runs one request with that limit; everything below (search, the sheet list,
 // list questions, ID checks) then sees only those files, as if nothing else was indexed.
 const scopeStore = new AsyncLocalStorage();
@@ -79,7 +80,7 @@ async function current() {
   if (!scope) return { items: all, bm25 };
   const key = [...scope].sort().join('|');
   if (!scoped.has(key)) {
-    const items = all.filter((item) => scope.has(fileOf(item)));
+    const items = all.filter((item) => scope.has(fileOf(item)) || scope.has(item.source));
     scoped.set(key, items.length ? { items, bm25: new BM25(items.map((item) => item.text)) } : { items: all, bm25 });
   }
   return scoped.get(key);
@@ -89,12 +90,24 @@ export async function loadIndex() {
   return (await current()).items;
 }
 
-// Every indexed file with its chunk count; `builtIn` = from docs/ in the deploy, not uploaded
+// Every indexed file with its chunk count; `builtIn` = from docs/ in the deploy, not uploaded;
+// `sheets` = a workbook's sheets ("plan.xlsx › Login"), when it has more than one
 export async function listFiles() {
   const counts = new Map();
-  for (const item of await loadAll().catch(() => [])) counts.set(fileOf(item), (counts.get(fileOf(item)) || 0) + 1);
+  const sheets = new Map();
+  for (const item of await loadAll().catch(() => [])) {
+    const file = fileOf(item);
+    counts.set(file, (counts.get(file) || 0) + 1);
+    if (!sheets.has(file)) sheets.set(file, new Map());
+    sheets.get(file).set(item.source, (sheets.get(file).get(item.source) || 0) + 1);
+  }
   const uploaded = new Set((await uploadedItems()).items.map(fileOf));
-  return [...counts].map(([name, chunks]) => ({ name, chunks, builtIn: (blobEnabled() || Boolean(process.env.VERCEL)) && baseFiles.has(name) && !uploaded.has(name) }));
+  return [...counts].map(([name, chunks]) => ({
+    name,
+    chunks,
+    builtIn: (blobEnabled() || Boolean(process.env.VERCEL)) && baseFiles.has(name) && !uploaded.has(name),
+    ...(sheets.get(name).size > 1 && { sheets: [...sheets.get(name)].map(([source, rows]) => ({ source, rows })) }),
+  }));
 }
 
 // Names of all indexed documents (e.g. "opencart-login.csv").

@@ -577,3 +577,49 @@ test('"Ask about" limits a chat to one document, and each chat remembers its cho
   await page.locator('.chat-open').filter({ hasText: 'give me test cases' }).click();
   await expect(picker).toHaveValue('opencart-login.csv');
 });
+
+test('"Delete all" removes every chat after confirming', async ({ page }) => {
+  await mockAsk(page, askStream({ text: 'Answer.' }));
+  await page.goto('/');
+  await askQuestion(page, 'first question');
+  await expect(page.locator('.msg.bot')).toHaveCount(1);
+  await page.getByRole('button', { name: 'New chat' }).click();
+  await askQuestion(page, 'second question');
+  await expect(page.locator('.chat-open')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Delete all' }).click();
+  await expect(page.getByText('Delete all 2 chats?')).toBeVisible();
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.locator('.chat-open')).toHaveCount(2);
+
+  await page.getByRole('button', { name: 'Delete all' }).click();
+  await page.locator('.chat-confirm-yes').click();
+  await expect(page.locator('.chat-open')).toHaveCount(0);
+  await expect(page.locator('#chat .msg')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByText('Your chats will appear here.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Delete all' })).toBeHidden();
+});
+
+test('"Ask about" lists each sheet of a workbook like a file and can limit a chat to one', async ({ page }) => {
+  await page.route('**/api/files', (route) => route.fulfill({ json: {
+    files: [
+      { name: 'opencart-login.csv', chunks: 23, builtIn: false },
+      { name: 'plan.xlsx', chunks: 30, builtIn: false, sheets: [{ source: 'plan.xlsx › Login', rows: 10 }, { source: 'plan.xlsx › Products', rows: 20 }] },
+    ],
+    supported: ['.csv', '.xlsx'], maxBytes: 4 * 1024 * 1024,
+  } }));
+  const sent = [];
+  await mockAsk(page, askStream({ text: 'Answer.' }), { onRequest: (body) => sent.push(body.files) });
+  await page.goto('/');
+  const picker = page.getByLabel('Ask about');
+  await expect(picker.locator('option')).toHaveText(['All documents', 'opencart-login.csv', 'plan.xlsx (all 2 sheets)', 'plan.xlsx › Login', 'plan.xlsx › Products']);
+  // The sidebar lists the sheets under the workbook too
+  const docs = page.getByRole('region', { name: /Documents/ });
+  await expect(docs.locator('.doc-sheet')).toHaveText(['Login', 'Products']);
+
+  await picker.selectOption('plan.xlsx › Products');
+  await expect(page.getByRole('button', { name: 'Give me all Products test cases' })).toBeVisible();
+  await askQuestion(page, 'give me all test cases');
+  expect(sent.at(-1)).toEqual(['plan.xlsx › Products']);
+});

@@ -13,7 +13,7 @@ import { getLayout, describeTables, parseId } from './layout.js';
 import { loadExamples } from './examples.js';
 
 const KEYWORD_EXTRAS = 3; // exact-word matches added when a list question fits no sheet
-const LIST_MAX = 100;    // most rows sent for one list question
+const LIST_MAX = 200;    // most rows sent for one list question (a whole 100+ row sheet fits)
 const HISTORY_TURNS = 3; // earlier question/answer pairs kept for follow-ups
 
 // ---- What the question asks for ---------------------------------------------
@@ -105,7 +105,24 @@ const bySource = (chunks) => {
 async function namedTables(text, layout) {
   layout ??= await getLayout();
   const words = new Set((text.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem));
+  // A sheet whose whole name is in the question wins: "products" -> the "Products" sheet,
+  // not every sheet with "product" in its name; "catalog product" -> "Catalog Product".
+  const full = layout.tables
+    .map((s) => ({ s, name: sheetWords(s, layout) }))
+    .filter(({ name }) => name.length && name.every((w) => words.has(w)));
+  if (full.length) {
+    const most = Math.max(...full.map(({ name }) => name.length));
+    return full.filter(({ name }) => name.length === most).map(({ s }) => s);
+  }
   return layout.tables.filter((s) => layout.moduleWords(s).some((w) => words.has(w)));
+}
+
+// The words naming one sheet: the tab of a workbook ("plan.xlsx › Login", or "plan - Login.csv"
+// as Google Sheets exports a tab), else the file's own words ("opencart-login.csv")
+function sheetWords(source, layout) {
+  const tab = source.match(/›\s*(.+)$/)?.[1] ?? source.replace(/\.[a-z0-9]+$/i, '').match(/ - ([^-]+)$/)?.[1];
+  if (!tab) return layout.moduleWords(source);
+  return (tab.toLowerCase().match(/[a-z0-9]+/g) || []).map(stem);
 }
 
 // Words that say which rows, not which topic: "give me the medium priority test cases"
@@ -471,7 +488,7 @@ function buildPrompt(question, chunks, listOf, summaryRows = [], ids = '', layou
   } else if (listOf) {
     note = listOf.sent === listOf.total
       ? `These are ALL ${listOf.total} rows of ${listOf.source} (the COMPLETE set).${extra}`
-      : `These are the first ${listOf.sent} of ${listOf.total} rows of ${listOf.source}.${extra}`;
+      : `These are ${listOf.sent} of the ${listOf.total} rows of ${listOf.source} (the ones closest to the question; the rest were left out to keep the request small). Say that the list is not complete, and how many rows there are in total.${extra}`;
   }
   return `${ids}${summary}<documents note="${note}">\n${docs}\n</documents>\n\nQuestion: ${question}`;
 }

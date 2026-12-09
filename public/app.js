@@ -63,6 +63,12 @@ let exampleData = null;
 function showScopeExamples() {
   if (!exampleData) return;
   const withQuestions = (exampleData.files || []).filter((f) => f.questions?.length);
+  // One sheet: simple questions about that sheet
+  const sheet = scope.length === 1 && scope[0].includes(' › ') ? sheetName(scope[0]) : '';
+  if (sheet) {
+    return renderExamples([`Give me all ${sheet} test cases`, `Which ${sheet} test cases failed?`,
+      `List the negative ${sheet} test cases`, `Summarize what the ${sheet} tests cover`], scope[0]);
+  }
   const chosen = withQuestions.find((f) => scope.includes(f.file)) || (scope.length ? null : withQuestions[0]);
   if (chosen) renderExamples(chosen.questions, chosen.file);
   else renderExamples(exampleData.questions?.length ? exampleData.questions : FALLBACK_EXAMPLES);
@@ -313,7 +319,10 @@ function renderSources(parent, sources, info = {}) {
   const notes = [];
   if (info.searchQuery && info.searchQuery !== info.question) notes.push(`Searched for: "${info.searchQuery}"`);
   if (info.listOf?.filters) notes.push(`Filtered by ${info.listOf.filters}: ${info.listOf.matched} of ${info.listOf.total} rows of ${info.listOf.source}`);
-  else if (info.listOf) notes.push(`Sent all ${info.listOf.sent} of ${info.listOf.total} rows of ${info.listOf.source}`);
+  else if (info.listOf) {
+    const { sent, total, source } = info.listOf;
+    notes.push(sent === total ? `Sent all ${total} rows of ${source}` : `Sent ${sent} of ${total} rows of ${source} (the closest to the question)`);
+  }
   if (notes.length) {
     const note = document.createElement('div');
     note.className = 'sources-note';
@@ -533,8 +542,35 @@ function renderChatList() {
     empty.textContent = 'Your chats will appear here.';
     out.push(empty);
   }
+  // "Delete all" asks first, in a row at the top of the list
+  if (confirmClearAll && chats.length) {
+    const row = document.createElement('div');
+    row.className = 'chat-item confirming';
+    const ask = document.createElement('span');
+    ask.className = 'chat-confirm-text';
+    ask.textContent = `Delete all ${chats.length} ${chats.length === 1 ? 'chat' : 'chats'}?`;
+    row.append(ask,
+      button('chat-confirm-yes', 'Delete all', clearAllChats),
+      button('chat-confirm-no', 'Cancel', () => { confirmClearAll = false; renderChatList(); }));
+    out.unshift(row);
+  }
+  document.getElementById('chats-head').hidden = !chats.length;
   chatList.replaceChildren(...out);
 }
+
+let confirmClearAll = false;
+function clearAllChats() {
+  confirmClearAll = false;
+  chats = [];
+  showChat(null); // saves the empty list
+}
+document.getElementById('clear-chats').addEventListener('click', () => {
+  if (busy || !chats.length) return;
+  pendingDelete = null;
+  confirmClearAll = true;
+  renderChatList();
+  chatList.querySelector('.chat-confirm-no')?.focus();
+});
 
 // ---- Sidebar: open/closed on wide screens (remembered), a drawer on phones ----
 const SIDEBAR_KEY = 'testdocs-gpt.sidebar';
@@ -564,7 +600,7 @@ scrim.addEventListener('click', () => setSidebar(false));
 phone.addEventListener('change', () => { document.body.classList.remove('drawer-open'); scrim.hidden = true; });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape') return;
-  if (pendingDelete) { pendingDelete = null; renderChatList(); }
+  if (pendingDelete || confirmClearAll) { pendingDelete = null; confirmClearAll = false; renderChatList(); }
   else if (document.body.classList.contains('drawer-open')) setSidebar(false);
 });
 
@@ -604,6 +640,7 @@ const docsCount = document.getElementById('docs-count');
 const fileInput = document.getElementById('file-input');
 const uploadStatus = document.getElementById('upload-status');
 const dropOverlay = document.getElementById('drop-overlay');
+const SHEET_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="14" rx="2"/><path d="M4 10h16M10 10v9"/></svg>';
 const FILE_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/></svg>';
 let docs = { files: [], supported: [], maxBytes: 4 * 1024 * 1024 };
 let pendingDocDelete = null; // the file whose row is asking "Delete?"
@@ -631,7 +668,7 @@ async function loadDocs(ask = false) {
 function renderDocs() {
   docsCount.textContent = docs.files.length ? `(${docs.files.length})` : '';
   renderScope();
-  const rows = docs.files.map((f) => {
+  const rows = docs.files.flatMap((f) => {
     const li = document.createElement('li');
     li.className = 'doc-item';
     if (f.name === pendingDocDelete) {
@@ -662,7 +699,19 @@ function renderDocs() {
       del.setAttribute('aria-label', `Delete document: ${f.name}`);
       li.append(del);
     }
-    return li;
+    // A workbook's sheets, listed under it like separate files
+    const sheets = (f.sheets || []).map((sh) => {
+      const item = document.createElement('li');
+      item.className = 'doc-item doc-sheet';
+      const label = document.createElement('span');
+      label.className = 'doc-name';
+      label.innerHTML = SHEET_ICON;
+      label.append(sheetName(sh.source));
+      label.title = `${sh.source}: ${sh.rows} rows`;
+      item.append(label);
+      return item;
+    });
+    return [li, ...sheets];
   });
   if (!rows.length) {
     const empty = document.createElement('li');
@@ -677,8 +726,13 @@ function renderDocs() {
 const scopeSelect = document.getElementById('scope');
 let scope = []; // file names; empty = all documents
 
+// Every name the picker can hold: files, and the sheets of workbooks
+const scopeNames = () => new Set(docs.files.flatMap((f) => [f.name, ...(f.sheets || []).map((s) => s.source)]));
+// "Pengine_API_TestCases.xlsx › Products" -> "Products"
+const sheetName = (source) => source.split(' › ').at(-1);
+
 function setScope(files, save = true) {
-  const known = new Set(docs.files.map((f) => f.name));
+  const known = scopeNames();
   // Before the list has loaded every name is kept; later, deleted files drop out
   scope = docs.files.length ? files.filter((f) => known.has(f)) : [...files];
   if (save && current) { current.scope = scope; saveChats(); }
@@ -688,13 +742,19 @@ function setScope(files, save = true) {
 
 function renderScope() {
   if (docs.files.length) {
-    const kept = scope.filter((f) => docs.files.some((d) => d.name === f));
+    const known = scopeNames();
+    const kept = scope.filter((f) => known.has(f));
     if (kept.length !== scope.length) scope = kept;
   }
-  const option = (value, text) => Object.assign(document.createElement('option'), { value, textContent: text });
+  const option = (value, text, title = text) => Object.assign(document.createElement('option'), { value, textContent: text, title });
   const options = [option('', 'All documents')];
   if (scope.length > 1) options.push(option('__several', `${scope.length} files: ${scope.join(', ')}`));
-  for (const f of docs.files) options.push(option(f.name, f.name));
+  for (const f of docs.files) {
+    if (!f.sheets) { options.push(option(f.name, f.name)); continue; }
+    // A workbook: the whole file, then each sheet as its own entry, like separate CSV files
+    options.push(option(f.name, `${f.name} (all ${f.sheets.length} sheets)`),
+      ...f.sheets.map((sh) => option(sh.source, sh.source)));
+  }
   scopeSelect.replaceChildren(...options);
   scopeSelect.value = scope.length > 1 ? '__several' : scope[0] || '';
   scopeSelect.title = scope.length ? `Answers come only from: ${scope.join(', ')}` : 'Answers come from all documents';

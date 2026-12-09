@@ -202,3 +202,14 @@ body.sidebar-collapsed #sidebar-open { display: inline-flex; }
 .composer .send:hover:not(:disabled) { filter: brightness(1.1); }
 .composer .send:disabled { opacity: 0.45; cursor: not-allowed; }
 .upload-status { padding: 0 6px 2px; }
+
+/* "Chats" heading with "Delete all" */
+.chats-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 6px 0 10px; }
+.chats-head[hidden] { display: none; }
+.clear-chats { padding: 3px 8px; border: 0; border-radius: 6px; background: none; color: var(--muted); font: inherit; font-size: 0.75rem; cursor: pointer; }
+.clear-chats:hover { background: color-mix(in srgb, #d92d20 14%, transparent); color: #d92d20; }
+.clear-chats:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+/* A workbook's sheets, indented under it */
+.doc-sheet { min-height: 28px; }
+.doc-sheet .doc-name { padding: 4px 10px 4px 30px; font-size: 0.8rem; color: var(--muted); }
+.doc-sheet .doc-name svg { width: 14px; height: 14px; }
