@@ -72,6 +72,11 @@ function geminiRequest(model, { system, messages, maxTokens, effort }) {
   };
 }
 
+// Claude: the system prompt is the same in every request, so it is cached. Repeat
+// requests within 5 minutes read it at a tenth of the price. (Prompts under ~512 tokens,
+// like the follow-up rewrite prompt, are too short to cache: they are sent as normal.)
+const claudeSystem = (system) => [{ type: 'text', text: system, cache_control: { type: 'ephemeral' } }];
+
 const BLOCKED = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION']);
 
 // Ask once and get the whole reply as text.
@@ -89,7 +94,7 @@ export async function complete({ system, messages, maxTokens = 1000, effort = 'l
     // If the main model declines a request, the API retries on a fallback model automatically.
     betas: ['server-side-fallback-2026-07-01'],
     fallbacks: 'default',
-    system,
+    system: claudeSystem(system),
     messages,
   }));
   return msg.content.filter((b) => b.type === 'text').map((b) => b.text).join('').trim();
@@ -128,7 +133,7 @@ export async function streamText({ system, messages, maxTokens = 16000, effort =
       output_config: { effort },
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default',
-      system,
+      system: claudeSystem(system),
       messages,
     });
     for await (const event of stream) {

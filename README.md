@@ -1,6 +1,6 @@
 # QAsk — Chat with your QA documents
 
-[![Tests](https://github.com/prianti29/TestDoc_GPT/actions/workflows/tests.yml/badge.svg)](https://github.com/prianti29/TestDoc_GPT/actions/workflows/tests.yml)
+[![Tests](https://github.com/prianti29/QAsk/actions/workflows/tests.yml/badge.svg)](https://github.com/prianti29/QAsk/actions/workflows/tests.yml)
 
 Ask plain-English questions about your test cases, test plans, requirements and bug reports, and get answers that cite the exact test case or document they came from.
 
@@ -103,10 +103,10 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 
 **1. Get the code and install packages** (Node.js 20+):
 ```powershell
-git clone https://github.com/prianti29/TestDocs_GPT.git
+git clone https://github.com/prianti29/QAsk.git
 ```
 ```powershell
-cd TestDoc_GPT
+cd QAsk
 ```
 ```powershell
 npm install

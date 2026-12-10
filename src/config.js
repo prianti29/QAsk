@@ -41,4 +41,6 @@ export const config = {
   host: process.env.HOST || '127.0.0.1',
   // When set, the page asks for this password before search or answers work
   appPassword: process.env.APP_PASSWORD || '',
+  // Questions each visitor (IP address) may ask per minute; each one spends API credit. 0 = no limit.
+  askPerMinute: Number(process.env.ASK_PER_MINUTE ?? 20),
 };
