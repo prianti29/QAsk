@@ -90,7 +90,8 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | `src/vector-store.js` | 4. Store + 6. Hybrid search (merges meaning + keyword results) |
 | `src/keyword-search.js` | BM25 keyword scoring, used by the hybrid search |
 | `src/layout.js` | Learns each sheet's layout from the data: ID, title, result, priority and type columns, linked sheets, ID styles |
-| `src/rag.js` | 7. Rewrite follow-ups, pick chunks (list mode), prompt the AI and stream the answer |
+| `src/rag.js` | 7. Answer a question: rewrite follow-ups, retrieve, prompt the AI and stream the answer |
+| `src/intent.js`, `src/ids.js`, `src/list-mode.js`, `src/prompt.js` | Parts of step 7: what a question asks for; test case IDs; picking sheets and filtering rows (list mode); the system prompt and what the AI is sent |
 | `src/llm.js` | The only file that talks to the AI: Claude or Gemini, chosen by `AI_PROVIDER` |
 | `src/examples.js` | The AI writes example questions from the docs → `data/examples.json` |
 | `src/ingest.js` | Runs steps 1–4 for all of `docs/`, then the example questions |
@@ -148,6 +149,7 @@ npm start
 | `npm test` | Run all code tests: unit (Vitest) + end-to-end (Playwright) | No |
 | `npm run test:unit` | Unit tests only (about 1 second) | No |
 | `npm run test:e2e` | Browser tests of the chat page (needs `npm run ingest` once) | No |
+| `npm run lint` | Check the code for mistakes with ESLint | No |
 | `node scripts/screenshot.js` | Ask one real question and save `assets/screenshot.png` for this README | Yes |
 
 **Tip:** start with `npm run search`. It lets you watch the "R" in RAG on its own. If the right chunk isn't in the top results, Claude can't answer well. That is the #1 thing to debug in any RAG app.
@@ -298,7 +300,7 @@ Notes: the first question after a quiet period is slower (the function starts an
 ```
 ├── docs/                 ← documents that get indexed (OpenCart test cases; local uploads land here too)
 ├── src/                  ← the app (see the table at the top)
-├── public/               ← chat web page (index.html, app.js, style.css)
+├── public/               ← chat web page (index.html, style.css, and app.js with the scripts it loads)
 ├── assets/               ← README screenshot
 ├── api/index.js          ← Vercel entry: serves the app in src/app.js
 ├── scripts/              ← vercel-build.js (index + page scripts on deploy), screenshot.js
@@ -400,7 +402,7 @@ This is an AI system, so test it the way you would test any product:
 
 When an answer is wrong, use **Search only** with the same question:
 - The right chunk is missing → a **retrieval** problem (tune chunking or `TOP_K`).
-- The right chunk is there but the answer is wrong → a **generation** problem (tune the prompt in `src/rag.js`).
+- The right chunk is there but the answer is wrong → a **generation** problem (tune the prompt in `src/prompt.js`).
 
 ---
 
@@ -412,7 +414,7 @@ When an answer is wrong, use **Search only** with the same question:
 | `TOP_K` 3 → 1 or 10 | `.env` | Too few misses answers; too many adds noise and cost |
 | `SEARCH_MODE` hybrid / vector / keyword | `.env` | Run `npm run eval` for each and compare pass rates |
 | `KEYWORD_MIN_SHARE` 0.5 → 0 or 0.8 | `src/vector-store.js` | How strict keyword matches must be to count |
-| Edit the system prompt | `src/rag.js` | Answer style, citation format, strictness |
+| Edit the system prompt | `src/prompt.js` | Answer style, citation format, strictness |
 | `AI_MODEL=claude-sonnet-5-5` or `claude-opus-5-5` | `.env` | Better reasoning, higher cost; compare answer quality with Haiku |
 | `AI_PROVIDER=gemini` vs `claude` | `.env` | Run `npm run eval` with each and compare the two `eval/report.md` results |
 | `COUNT` / `MAX_CHUNKS` | `src/examples.js` | How many example questions are written, and from how many chunks |

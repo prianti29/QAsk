@@ -1,4 +1,4 @@
-# Runs the unit and end-to-end tests on every push and pull request.
+# Runs lint, a security audit, and the unit and end-to-end tests on every push and pull request.
 # No API key is needed: the E2E tests mock the AI answer, and `npm run ingest`
 # skips the example-question step when no AI API key is set.
 name: Tests
@@ -22,6 +22,13 @@ jobs:
 
       - name: Install dependencies
         run: npm ci
+
+      - name: Lint (ESLint)
+        run: npm run lint
+
+      # Fails on known high or critical vulnerabilities in the installed packages
+      - name: Security audit
+        run: npm audit --audit-level=high
 
       - name: Unit tests (Vitest)
         run: npm run test:unit

@@ -39,7 +39,7 @@ export async function loadDocuments(docsDir) {
 export async function loadFile(file, buffer) {
   const ext = path.extname(file).toLowerCase();
   const bytes = new Uint8Array(buffer);
-  const utf8 = () => Buffer.from(bytes).toString('utf8').replace(/^﻿/, '');
+  const utf8 = () => Buffer.from(bytes).toString('utf8').replace(/^\uFEFF/, '');
   const text = (t) => [{ source: file, file, text: t.trim() }];
   const table = (rows) => {
     const records = rowsToRecords(rows);
@@ -115,7 +115,7 @@ function keyColumn(headers, body) {
 
 // Standard CSV (RFC 4180): quoted cells may hold commas and line breaks; "" is one ".
 export function parseCsv(input, delimiter = ',') {
-  const text = input.replace(/^﻿/, ''); // drop the Excel byte-order mark
+  const text = input.replace(/^\uFEFF/, ''); // drop the Excel byte-order mark
   const rows = [];
   let row = [];
   let cell = '';
