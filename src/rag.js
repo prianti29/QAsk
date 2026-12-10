@@ -8,7 +8,7 @@
 // Nothing here is tied to one project: column roles, test case sheets and ID styles come
 // from the data (see layout.js), so any sheets put in docs/ work.
 import { complete, streamText, providerName } from './llm.js';
-import { search, chunksFromSource, listSources } from './vector-store.js';
+import { search, chunksFromSource, listSources, withScope } from './vector-store.js';
 import { getLayout, describeTables, parseId } from './layout.js';
 import { loadExamples } from './examples.js';
 
@@ -376,6 +376,53 @@ async function expandShortIds(text) {
   });
 }
 
+// "1.5", "test case 6.13": sheets numbered by section (1.1, 1.2, 2.1 …) use just the number
+// as the ID. Each one found in the question gets the rows with that ID in the chosen documents,
+// and the other documents that have it (to point there when the chosen ones don't).
+// Not "HTTP 1.1", "version 2.0" or "1.2.3", and only when some sheet numbers its rows this way.
+const NUMBERED_ID = /(?<![\w./])(\d{1,3}\.\d{1,3})(?!\w|\.\d)/g;
+async function numberedIds(text) {
+  const asked = [...text.matchAll(NUMBERED_ID)]
+    .filter((m) => !/\b(https?|version|ver|v)\s*$/i.test(text.slice(0, m.index)))
+    .map((m) => m[1]);
+  if (!asked.length) return [];
+  const everyRow = await withScope([], allRows); // all documents, not only the chat's choice
+  const numbered = everyRow.filter((c) => /^\d+\.\d+/.test(keyOf(c)));
+  if (!numbered.length) return [];
+  const inScope = new Set(await listSources());
+  return [...new Set(asked)].map((number) => {
+    // "3.5 (2)": the second row numbered 3.5 in a sheet
+    const same = numbered.filter((c) => keyOf(c) === number || keyOf(c).startsWith(`${number} (`));
+    return {
+      number,
+      rows: same.filter((c) => inScope.has(c.source)),
+      elsewhere: [...new Set(same.filter((c) => !inScope.has(c.source)).map((c) => c.source))],
+    };
+  });
+}
+
+// "1.5 was not found in opencart-logout.csv. Its IDs run from TC_LG_001 to TC_LG_011 …"
+async function numberedNotFound(missing) {
+  const sources = await listSources();
+  const all = await withScope([], listSources);
+  const where = sources.length === all.length ? 'your documents'
+    : sources.length <= 3 ? sources.join(', ') : 'the documents chosen under "Ask about"';
+  const ranges = sources.length <= 3
+    ? (await Promise.all(sources.map(async (s) => {
+      const ids = (await chunksFromSource(s)).map(keyOf);
+      return ids.length ? `${s} has ${ids.length} rows, with IDs from ${ids[0]} to ${ids.at(-1)}.` : '';
+    }))).filter(Boolean)
+    : [];
+  return missing.map(({ number, elsewhere }) => [
+    `**${number} was not found** in ${where}.`,
+    ...ranges,
+    elsewhere.length
+      ? `A row numbered ${number} is in: ${elsewhere.slice(0, 8).join(', ')}${elsewhere.length > 8 ? ` and ${elsewhere.length - 8} more` : ''}. `
+        + 'Choose one of them (or All documents) under "Ask about" to see it.'
+      : 'No other document has a row with that number either.',
+  ].join(' ')).join('\n\n');
+}
+
 // Loosely typed IDs, in the style the sheets use:
 //   "tc rg oo1" -> TC_RG_001 ("o" read as zero), "tc-lf-1" -> TC_LF_001
 //   "ts 2", "ts-02", "scenario 12" -> TS_002, TS_002, TS_012
@@ -518,8 +565,22 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
       };
     }
   }
+  // "1.5" that the chosen documents don't have: say so in code, instead of the AI calling it
+  // an unclear question. Allows one stray word ("1.5 test csae").
+  const numbered = await numberedIds(question);
+  const numberedMissing = numbered.filter((n) => !n.rows.length);
+  const leftover = question.replace(NUMBERED_ID, ' ').replace(LOOKUP_FILLER, ' ')
+    .replace(/\b(number|no|num|nr|row|serial)\b|#/gi, ' ').trim().split(/\s+/).filter(Boolean);
+  if (numbered.length && numberedMissing.length === numbered.length && !askedIds.length && leftover.length <= 1) {
+    const text = await numberedNotFound(numberedMissing);
+    onText(text);
+    return { answer: text, searchQuery: question, listOf: null, sources: [] };
+  }
   const recent = history.slice(-HISTORY_TURNS);
-  const shortIds = await expandShortIds(question);
+  const shortIds = [
+    ...await expandShortIds(question),
+    ...numbered.filter((n) => n.rows.length).map((n) => ({ phrase: n.number, number: n.number, rows: n.rows })),
+  ];
   const shortRows = [...new Map(shortIds.flatMap((s) => s.rows).map((c) => [c.id, c])).values()];
   let searchQuery;
   let retrieved;
@@ -554,7 +615,8 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
   const { chunks, listOf, summaryRows } = retrieved;
   // "tc 099" matches nothing: tell the AI so
   const missingShort = shortIds.filter((s) => !s.rows.length)
-    .map((s) => `- "${s.phrase}": no test case or scenario ID ends with the number ${s.number}.`);
+    .map((s) => `- "${s.phrase}": no test case or scenario ID ends with the number ${s.number}.`)
+    .concat(numberedMissing.length ? [await numberedNotFound(numberedMissing)] : []);
   onStatus(listOf?.filters
     ? `Found ${listOf.matched} of ${listOf.total} rows with ${listOf.filters}…`
     : listOf
@@ -601,4 +663,4 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
 }
 
 // Internal helpers, exported for tests/unit
-export { isFilterOnly, REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, notFoundReply };
+export { numberedIds, numberedNotFound, isFilterOnly, REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, notFoundReply };

@@ -1,0 +1,65 @@
+{
+  "model": "none",
+  "items": [
+    {
+      "id": "api.xlsx › AUTH#1.1",
+      "source": "api.xlsx › AUTH",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › AUTH]\nTest Case ID: 1.1\nTest Case: Sign in with valid credentials\nExpected Result: 200 OK\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "api.xlsx › AUTH#1.2",
+      "source": "api.xlsx › AUTH",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › AUTH]\nTest Case ID: 1.2\nTest Case: Sign in with a wrong password\nExpected Result: 401 Unauthorized\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "api.xlsx › AUTH#1.5",
+      "source": "api.xlsx › AUTH",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › AUTH]\nTest Case ID: 1.5\nTest Case: Sign in without an email\nExpected Result: 400 Bad Request\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "api.xlsx › Orders#1.5",
+      "source": "api.xlsx › Orders",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › Orders]\nTest Case ID: 1.5\nTest Case: Get orders sorted by date\nExpected Result: 200 OK\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "api.xlsx › Orders#3.5",
+      "source": "api.xlsx › Orders",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › Orders]\nTest Case ID: 3.5\nTest Case: Cancel an order\nExpected Result: 200 OK\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "api.xlsx › Orders#3.5 (2)",
+      "source": "api.xlsx › Orders",
+      "file": "api.xlsx",
+      "text": "[api.xlsx › Orders]\nTest Case ID: 3.5 (2)\nTest Case: Cancel a shipped order\nExpected Result: 409 Conflict\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "logout.csv#TC_LG_001",
+      "source": "logout.csv",
+      "text": "[logout.csv]\nTest Case ID: TC_LG_001\nTest Case: Log out from the account menu\nExpected Result: Home page\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "logout.csv#TC_LG_002",
+      "source": "logout.csv",
+      "text": "[logout.csv]\nTest Case ID: TC_LG_002\nTest Case: Log out from the right column\nExpected Result: Home page\nTest Result: Pass",
+      "vector": []
+    },
+    {
+      "id": "logout.csv#TC_LG_003",
+      "source": "logout.csv",
+      "text": "[logout.csv]\nTest Case ID: TC_LG_003\nTest Case: Back button after logout\nExpected Result: Still logged out\nTest Result: Pass",
+      "vector": []
+    }
+  ]
+}
