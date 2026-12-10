@@ -45,7 +45,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('page loads with a title, an input and 4 example questions', async ({ page }) => {
-  await expect(page).toHaveTitle('TestDocs GPT');
+  await expect(page).toHaveTitle('QAsk');
   await expect(page.getByPlaceholder('Ask about your QA docs...')).toBeVisible();
   await expect(page.locator('#examples button')).toHaveCount(4);
 });

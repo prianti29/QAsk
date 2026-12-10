@@ -1,4 +1,4 @@
-# TestDocs GPT — Evaluation Report
+# QAsk — Evaluation Report
 
 - Date: 2026-12-03 07:45 UTC
 - Model: gemini / gemini-2.5-flash · TOP_K: 5 · Search: hybrid

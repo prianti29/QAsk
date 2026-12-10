@@ -1,5 +1,5 @@
 // Run with: npm run eval
-// Automated test suite for TestDocs GPT (needs the API key of AI_PROVIDER).
+// Automated test suite for QAsk (needs the API key of AI_PROVIDER).
 //
 // For every question in eval/questions.json:
 //   1. Ask the app the question (same code path as the web UI).
@@ -83,7 +83,7 @@ const byType = (t) => {
 const oneLine = (s) => s.replace(/\s+/g, ' ').replace(/\|/g, '/').trim();
 
 const report = [
-  '# TestDocs GPT — Evaluation Report',
+  '# QAsk — Evaluation Report',
   '',
   `- Date: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`,
   `- Model: ${config.aiProvider} / ${config.aiModel} · TOP_K: ${config.topK} · Search: ${config.searchMode}`,

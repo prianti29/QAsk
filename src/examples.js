@@ -51,7 +51,7 @@ export async function writeExamples(chunks) {
   const text = await complete({
     maxTokens: 2000,
     effort: 'low',
-    system: `You write example questions for TestDocs GPT, a chat tool where a QA team asks about their test plans, requirements and bug reports.
+    system: `You write example questions for QAsk, a chat tool where a QA team asks about their test plans, requirements and bug reports.
 Write questions a tester would really ask, each answerable from the excerpts given.
 Rules:
 - Cover different documents and different kinds of question (lookups, edge cases, coverage gaps, expected results).

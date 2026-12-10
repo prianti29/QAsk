@@ -1,5 +1,5 @@
 {
-  "name": "testdocs-gpt",
+  "name": "qask",
   "version": "1.0.0",
   "description": "Chat with your QA documents (test plans, requirements, bug reports) using RAG + Claude",
   "license": "MIT",

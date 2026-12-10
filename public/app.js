@@ -90,6 +90,7 @@ const HISTORY_SENT = 3;
 // and "New chat" puts the current one in the Chats list instead of deleting it.
 // Each finished turn is saved as data and drawn again with the same code when opened.
 // Storage can be missing or full (private windows, blocked site data): the chat still works.
+// Storage keys keep the app's old name (TestDocs GPT), so saved chats survive the rename to QAsk
 const STORE_KEY = 'testdocs-gpt.chats.v1';
 const OLD_STORE_KEY = 'testdocs-gpt.chat.v1'; // one conversation, before the Chats list
 const MAX_CHATS = 30;

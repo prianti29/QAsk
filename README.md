@@ -1,4 +1,4 @@
-# TestDocs GPT — Chat with your QA documents
+# QAsk — Chat with your QA documents
 
 [![Tests](https://github.com/prianti29/TestDoc_GPT/actions/workflows/tests.yml/badge.svg)](https://github.com/prianti29/TestDoc_GPT/actions/workflows/tests.yml)
 
@@ -9,7 +9,7 @@ Ask plain-English questions about your test cases, test plans, requirements and 
 
 Built with **Node.js + RAG (Retrieval-Augmented Generation) + Claude or Gemini**.
 
-![TestDocs GPT answering "Which high priority login tests failed?" with a table of the 2 matching test cases, the filter used and the sources](assets/screenshot.png)
+![QAsk answering "Which high priority login tests failed?" with a table of the 2 matching test cases, the filter used and the sources](assets/screenshot.png)
 
 *The code filters the 23 login test cases down to the 2 that match (Result = Fail, Priority = High) before the AI sees them. Every row cites the test case it came from, and the table can be copied or downloaded as Excel/CSV.*
 

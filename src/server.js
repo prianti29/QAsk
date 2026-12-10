@@ -8,12 +8,12 @@ import { keyName, providerName } from './llm.js';
 app.listen(config.port, config.host, (err) => {
   if (err) {
     console.error(err.code === 'EADDRINUSE'
-      ? `Port ${config.port} is already in use, probably by TestDocs GPT started earlier.\n`
+      ? `Port ${config.port} is already in use, probably by QAsk started earlier.\n`
         + 'Stop that one (Ctrl+C in its terminal) and run "npm start" again, or use another port: set PORT=3001 in .env.'
       : `Could not start the server: ${err.message}`);
     process.exit(1);
   }
-  console.log(`TestDocs GPT running at http://localhost:${config.port}`);
+  console.log(`QAsk running at http://localhost:${config.port}`);
   if (config.host === '127.0.0.1' || config.host === 'localhost') {
     console.log('Only reachable from this computer.');
   } else {

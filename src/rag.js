@@ -53,7 +53,7 @@ async function notAQuestionReply() {
   return `Hi! I answer questions about your QA documents. Try for example:\n${examples}`;
 }
 
-const SYSTEM_PROMPT = `You are TestDocs GPT, an assistant for a software QA team.
+const SYSTEM_PROMPT = `You are QAsk, an assistant for a software QA team.
 Answer questions using ONLY the document excerpts provided inside <documents>.
 Rules:
 - Cite the excerpts you used inline with their document id in brackets, e.g. [login-tests.csv#TC_001].
