@@ -213,3 +213,36 @@ body.sidebar-collapsed #sidebar-open { display: inline-flex; }
 .doc-sheet { min-height: 28px; }
 .doc-sheet .doc-name { padding: 4px 10px 4px 30px; font-size: 0.8rem; color: var(--muted); }
 .doc-sheet .doc-name svg { width: 14px; height: 14px; }
+
+/* ---- Chat export, compare runs, Google Sheets import ---- */
+.docs-actions { display: flex; gap: 2px; }
+.chat-export { margin-left: auto; display: flex; gap: 8px; align-self: center; }
+.chat-export[hidden] { display: none; }
+.chat-export button { font: inherit; font-size: 0.85rem; padding: 5px 10px; border-radius: 8px; cursor: pointer;
+  color: var(--text); background: var(--panel); border: 1px solid var(--border); }
+.chat-export button:hover { border-color: var(--accent); }
+.dialog { border: 1px solid var(--border); border-radius: 12px; background: var(--panel); color: var(--text);
+  padding: 20px; width: min(480px, calc(100vw - 32px)); }
+.dialog::backdrop { background: rgb(0 0 0 / 0.45); }
+.dialog h2 { margin: 0 0 6px; font-size: 1.1rem; }
+.dialog-help { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
+.dialog label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 0.9rem; font-weight: 600; }
+.dialog select, .dialog input { font: inherit; font-weight: 400; padding: 7px 9px; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg); color: var(--text); }
+.dialog-error { color: #d92d20; margin: 0 0 12px; font-size: 0.9rem; }
+.dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
+.dialog-buttons button { font: inherit; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--panel); color: var(--text); }
+.dialog-buttons .dialog-ok { background: var(--accent); border-color: var(--accent); color: #fff; }
+.dialog-buttons .dialog-ok:disabled { opacity: 0.6; cursor: progress; }
+
+/* Export PDF prints only the chat */
+@media print {
+  :root { --bg: #fff; --panel: #fff; --text: #000; --muted: #444; --border: #ccc; --user: #eef1f8; }
+  .sidebar, .scrim, #sidebar-open, .chat-export, .examples, #ask-form, .table-tools, .answer-tools,
+  .drop-overlay, .dialog { display: none !important; }
+  .layout, .content { display: block !important; margin: 0 !important; height: auto !important; overflow: visible !important; }
+  main, header { max-width: none; }
+  .msg.user { break-after: avoid; }
+  .sources-list:not([open]) { display: none; }
+}

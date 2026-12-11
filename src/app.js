@@ -10,6 +10,8 @@ import { addFile, removeFile, writeFileExamples, UploadError, MAX_UPLOAD_BYTES }
 import { SUPPORTED } from './loaders.js';
 import { loadExamples } from './examples.js';
 import { keyName, providerName, isBusyError } from './llm.js';
+import { compareSources, CompareError } from './compare.js';
+import { importGoogleSheet } from './google-sheets.js';
 
 const app = express();
 // On Vercel the visitor's IP address arrives from its proxy (X-Forwarded-For)
@@ -148,6 +150,26 @@ app.post('/api/files/:name/examples', guard, async (req, res) => {
   } catch (err) {
     if (err instanceof UploadError) return res.status(400).json({ error: err.message });
     serverError(res, err, 'writing example questions');
+  }
+});
+
+// Import a Google Sheet shared as "Anyone with the link": { url } -> like an upload
+app.post('/api/import/google-sheet', guard, async (req, res) => {
+  try {
+    res.json(await importGoogleSheet(req.body?.url));
+  } catch (err) {
+    if (err instanceof UploadError) return res.status(400).json({ error: err.message });
+    serverError(res, err, 'importing the Google Sheet');
+  }
+});
+
+// Compare two test runs (two sheets with the same test case IDs): { before, after } sheet names
+app.post('/api/compare', guard, async (req, res) => {
+  try {
+    res.json(await compareSources(req.body?.before, req.body?.after));
+  } catch (err) {
+    if (err instanceof CompareError) return res.status(400).json({ error: err.message });
+    serverError(res, err, 'comparing the test runs');
   }
 });
 

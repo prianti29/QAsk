@@ -85,6 +85,8 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | `src/loaders.js` | 1. Load any document: text (.md .txt .pdf .docx .pptx .html …) or table rows (.csv, each Excel sheet, JSON lists) |
 | `src/indexer.js` | 2–3. Chunk and embed documents (used by ingest and by uploads) |
 | `src/uploads.js`, `src/blob-store.js` | Upload or delete one file from the page: indexed at once, kept in `docs/` locally or in Vercel Blob online |
+| `src/google-sheets.js` | Import a Google Sheet by its link (shared as "Anyone with the link"), like an upload |
+| `src/compare.js` | Compare two test runs: rows matched by ID, newly failed / fixed / still failing counted in code |
 | `src/chunker.js` | 2. Split long text into overlapping chunks |
 | `src/embeddings.js` | 3. Embed (local model, free) + cosine similarity |
 | `src/vector-store.js` | 4. Store + 6. Hybrid search (merges meaning + keyword results) |
@@ -170,6 +172,9 @@ npm start
 - **Documents and upload:** the sidebar lists every indexed file. Add files with the paperclip next to the question box, the upload icon in the sidebar, or by dropping them anywhere on the page. Each file is read, split and embedded on the server (seconds; about a minute for a 2,000-row workbook) and can be asked about right away. The AI then writes example questions about the new file, and the buttons under the chat show them (*"Try asking about Pengine_API_TestCases.xlsx"*). Hover a file and click the bin to delete it (it asks first). Max 4 MB per file.
 - **Ask about (which documents answer):** the picker next to the question box limits a chat to one document, or to the files you just uploaded. After an upload it switches to the new file(s) on its own, so *"give me login test cases"* answers from your new sheet, not from an older project with a `login` file. Choose **All documents** to search everything. Each chat remembers its choice.
 - **Search only (no AI):** shows the retrieved chunks without calling Claude. It's free and needs no API key.
+- **Export a chat:** once a chat has a question, **Export .md** (top right) downloads the whole conversation as a Markdown file (each question, its answer with tables, what it asked about and its sources), ready to attach to a test report. **Export PDF** opens the print dialog with only the chat on the page; choose *Save as PDF*.
+- **Compare test runs:** the ⇅ icon in the Documents panel compares two sheets with the same test case IDs, such as two uploads of one sheet from different runs (`login-run-1.csv`, `login-run-2.csv`) or two tabs of a workbook. Rows are matched by ID and the Result / Status column is compared in code, so the counts are exact and no AI is called. The answer lists what **newly failed**, what was **fixed**, what is **still failing**, other status changes (*Pass → Blocked*), and test cases in only one run. It's saved in the chat, and its tables can be copied or downloaded like any answer.
+- **Import a Google Sheet:** the 🔗 icon in the Documents panel takes a Google Sheets link. Share the sheet first (*Share → General access → Anyone with the link*, Viewer); every tab is imported as one `.xlsx` file named after the sheet. Import it again after the results change, and the chat uses the latest ones. Only `docs.google.com` spreadsheet links are accepted, and the server builds the download address itself.
 - **Example question buttons:** 4 are picked at random from `data/examples.json`, which Claude writes from your docs during `npm run ingest` (or `npm run examples`), so the buttons match whatever is in `docs/`. If that file is missing, for example because ingest ran without a key, built-in defaults are shown.
 
 ## Configuration
@@ -253,6 +258,8 @@ Nothing in the code is tied to OpenCart. Upload any test case sheets (or put the
 `tests/fixtures/other-project/` is a small example with a different layout, checked by `tests/unit/other-layout.test.js`.
 
 ### Updating after the sheet changes
+The quickest way: **import the sheet by its link** (🔗 in the Documents panel, see *The web UI*) and import it again whenever it changes. To keep it in `docs/` instead:
+
 1. In Google Sheets, open a tab and go to **File → Download → Comma-separated values (.csv)**.
 2. Save it over the matching file in `docs/` (keep the `opencart-*.csv` name).
 3. Run `npm run ingest`. This rebuilds the index and refreshes the example questions.
@@ -425,7 +432,7 @@ When an answer is wrong, use **Search only** with the same question:
 
 ## Next steps
 - Swap `data/index.json` for a real vector DB (**sqlite-vec**, **pgvector**, **Pinecone**) once the index grows past ~100,000 chunks. Until then the in-memory scan is fast enough: about 25 ms per search over 50,000 chunks.
-- Sync directly from Google Sheets instead of downloading CSVs.
+- Import from **Jira** or **TestRail** (both need an API token per user), and re-import Google Sheets on a schedule instead of by hand.
 - Read text from images and scanned PDFs (OCR), or let the AI read screenshots of bugs.
 
 ## Notes

@@ -32,9 +32,17 @@
       <section class="docs-panel" aria-labelledby="docs-title">
         <div class="docs-head">
           <h2 id="docs-title" class="docs-title">Documents <span id="docs-count"></span></h2>
+          <span class="docs-actions">
+          <button type="button" id="compare-btn" class="icon-btn" aria-label="Compare test runs" title="Compare two test runs (what newly failed?)">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4v13M4 14l3 3 3-3M17 20V7M14 10l3-3 3 3"/></svg>
+          </button>
+          <button type="button" id="sheets-btn" class="icon-btn" aria-label="Import a Google Sheet" title="Import a Google Sheet by its link">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.7-5.7l-1.3 1.3"/><path d="M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.7 5.7l1.3-1.3"/></svg>
+          </button>
           <button type="button" id="upload-btn" class="icon-btn" aria-label="Upload documents" title="Upload documents">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4M7 9l5-5 5 5M5 14v4a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-4"/></svg>
           </button>
+          </span>
         </div>
         <ul id="docs-list" class="docs-list"></ul>
       </section>
@@ -49,6 +57,11 @@
         <div>
           <h1>QAsk</h1>
           <p>Ask questions about your test plans, requirements and bug reports.</p>
+        </div>
+        <!-- Shown when the open chat has questions -->
+        <div id="chat-export" class="chat-export" hidden>
+          <button type="button" id="export-md" title="Download this chat as a Markdown file">Export .md</button>
+          <button type="button" id="export-pdf" title="Print this chat, or save it as a PDF">Export PDF</button>
         </div>
       </header>
 
@@ -82,15 +95,46 @@
       </main>
     </div>
   </div>
+  <!-- Compare two test runs: the same test cases in two sheets -->
+  <dialog id="compare-dialog" class="dialog" aria-labelledby="compare-title">
+    <form method="dialog" id="compare-form">
+      <h2 id="compare-title">Compare test runs</h2>
+      <p class="dialog-help">Pick two sheets with the same test case IDs, such as two uploads of one sheet from different runs. Results are compared by ID: newly failed, fixed, still failing.</p>
+      <label>Earlier run <select id="compare-before" required></select></label>
+      <label>Later run <select id="compare-after" required></select></label>
+      <p id="compare-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" class="dialog-cancel" value="cancel">Cancel</button>
+        <button type="submit" class="dialog-ok" value="ok">Compare</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Import a Google Sheet by its link -->
+  <dialog id="sheets-dialog" class="dialog" aria-labelledby="sheets-title">
+    <form method="dialog" id="sheets-form">
+      <h2 id="sheets-title">Import a Google Sheet</h2>
+      <p class="dialog-help">In Google Sheets choose Share → General access → "Anyone with the link" (Viewer), then paste the link. Every tab is imported. Import it again to get the latest results.</p>
+      <label>Link <input id="sheets-url" type="url" required placeholder="https://docs.google.com/spreadsheets/d/…" autocomplete="off" /></label>
+      <p id="sheets-error" class="dialog-error" role="alert" hidden></p>
+      <div class="dialog-buttons">
+        <button type="button" class="dialog-cancel" value="cancel">Cancel</button>
+        <button type="submit" class="dialog-ok" value="ok">Import</button>
+      </div>
+    </form>
+  </dialog>
+
   <div id="drop-overlay" class="drop-overlay" hidden><div>Drop files to add them to your documents</div></div>
 
   <script src="/vendor/marked.js"></script>
   <script src="/vendor/purify.js"></script>
   <script src="table-export.js"></script>
+  <script src="chat-export.js"></script>
   <script src="chat-store.js"></script>
   <script src="render.js"></script>
   <script src="sidebar.js"></script>
   <script src="documents.js"></script>
   <script src="app.js"></script>
+  <script src="tools.js"></script>
 </body>
 </html>

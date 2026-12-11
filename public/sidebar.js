@@ -120,6 +120,7 @@ function renderChatList() {
   }
   document.getElementById('chats-head').hidden = !chats.length;
   chatList.replaceChildren(...out);
+  if (typeof updateChatExport === 'function') updateChatExport(); // tools.js: the Export buttons
 }
 
 let confirmClearAll = false;
