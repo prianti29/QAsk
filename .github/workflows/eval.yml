@@ -1,0 +1,60 @@
+# Runs the AI answer-quality suite (npm run eval) once a week, and on demand from the
+# Actions tab, so a change in a model or a prompt that breaks answers is noticed.
+# It calls the real AI, so it needs an API key stored as a repository secret
+# (Settings → Secrets and variables → Actions): GOOGLE_API_KEY for Gemini or
+# ANTHROPIC_API_KEY for Claude. Pick the provider with the AI_PROVIDER variable
+# (default gemini) and, optionally, the model with AI_MODEL.
+# The report (eval/report.md) is uploaded as an artifact on every run.
+name: Eval
+
+on:
+  schedule:
+    - cron: '0 6 * * 1' # Mondays 06:00 UTC
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: 'Optional: a type (positive / negative) or question IDs (N7 N8)'
+        required: false
+        default: ''
+
+jobs:
+  eval:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Cache embedding model
+        uses: actions/cache@v4
+        with:
+          path: .cache
+          key: embedding-model-${{ hashFiles('src/config.js') }}
+
+      # No AI key here, so ingest only builds the index and skips the example questions.
+      - name: Build the search index from docs/
+        run: npm run ingest
+
+      - name: Run the eval
+        env:
+          AI_PROVIDER: ${{ vars.AI_PROVIDER || 'gemini' }}
+          AI_MODEL: ${{ vars.AI_MODEL }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          FILTER: ${{ inputs.filter }}
+        run: npm run eval -- $FILTER
+
+      - name: Upload the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: eval-report
+          path: eval/report*.md
+          retention-days: 30

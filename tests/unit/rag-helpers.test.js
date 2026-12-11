@@ -4,7 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters,
-  resultSummary, pickListSources, idCheck, isFilterOnly,
+  resultSummary, pickListSources, idCheck, isFilterOnly, notAQuestionReply,
 } from '../../src/rag.js';
 import { chunksFromSource } from '../../src/vector-store.js';
 
@@ -64,6 +64,15 @@ describe('NOT_A_QUESTION (answered without search or an AI call)', () => {
 
   it.each(['test cases for login', 'which tests failed?', 'hi, which login tests failed?'])(
     'does not match a real question "%s"', (q) => expect(NOT_A_QUESTION.test(q)).toBe(false));
+});
+
+describe('notAQuestionReply', () => {
+  it('greets and lists example questions as text', async () => {
+    const reply = await notAQuestionReply();
+    expect(reply).toMatch(/^Hi! I answer questions about your QA documents/);
+    expect(reply).toMatch(/\n- \*.+\*/);
+    expect(reply).not.toContain('[object Object]');
+  });
 });
 
 describe('detectFilters', () => {

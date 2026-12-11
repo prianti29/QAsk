@@ -6,6 +6,7 @@
 // Turned on by BLOB_READ_WRITE_TOKEN, which Vercel sets when a Blob store is connected.
 // Without it (on your computer) uploads go into docs/ instead.
 import { get, put, del, BlobPreconditionFailedError } from '@vercel/blob';
+import { encodeItem } from './vector-codec.js';
 
 const INDEX = 'testdocs/uploads.json';
 const FILES = 'testdocs/files/';
@@ -55,7 +56,7 @@ async function updateIndex(change) {
 
 export async function saveUpload(file, buffer, chunks) {
   await put(FILES + file, buffer, { access: 'private', addRandomSuffix: false, allowOverwrite: true });
-  await updateIndex(({ items, examples }) => ({ items: [...items.filter((c) => c.file !== file), ...chunks], examples }));
+  await updateIndex(({ items, examples }) => ({ items: [...items.filter((c) => c.file !== file), ...chunks.map(encodeItem)], examples }));
 }
 
 export async function deleteUpload(file) {

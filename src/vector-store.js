@@ -1,4 +1,5 @@
-// STEP 4 of RAG: STORE + RETRIEVE. All chunks and their vectors live in one JSON file.
+// STEP 4 of RAG: STORE + RETRIEVE. All chunks and their vectors live in one JSON file
+// (vectors saved as base64 Float32, see vector-codec.js).
 // Hybrid search merges vector (meaning) and keyword (exact words) results with
 // Reciprocal Rank Fusion: 1/(60 + rank) points per list, since the two scores use
 // different scales.
@@ -9,16 +10,22 @@ import { config } from './config.js';
 import { embed, cosineSimilarity } from './embeddings.js';
 import { BM25 } from './keyword-search.js';
 import { uploadedItems, blobEnabled } from './blob-store.js';
+import { rerank } from './reranker.js';
+import { encodeItem, decodeVector } from './vector-codec.js';
 
 const RRF_K = 60; // standard constant; larger = flatter weighting of top ranks
 // Keyword matches must score at least this share of the best keyword score to count.
 // Without it, chunks matching only common words ("scenarios", "priority") crowd out
 // the ones matching the rare, important word ("P0").
 const KEYWORD_MIN_SHARE = 0.5;
+// RERANK=1: the cross-encoder re-scores this many of the best hybrid results. Only for
+// normal questions (topK up to RERANK_MAX_TOPK), not the long lists that list mode asks for.
+const RERANK_POOL = 20;
+const RERANK_MAX_TOPK = 10;
 
 export async function saveIndex(items) {
   await fs.mkdir(path.dirname(config.indexFile), { recursive: true });
-  await fs.writeFile(config.indexFile, JSON.stringify({ model: config.embeddingModel, items }));
+  await fs.writeFile(config.indexFile, JSON.stringify({ model: config.embeddingModel, items: items.map(encodeItem) }));
 }
 
 // The file a chunk came from (indexes built before uploads existed have only `source`)
@@ -66,7 +73,10 @@ async function loadAll() {
   const base = await readBaseIndex();
   baseFiles = new Set(base.map(fileOf));
   const replaced = new Set(uploads.items.map(fileOf));
-  cache = [...base.filter((item) => !replaced.has(fileOf(item))), ...uploads.items];
+  // Copies with Float32Array vectors (a quarter of the memory of a list of JS numbers),
+  // so the upload store's own objects stay as they were read.
+  cache = [...base.filter((item) => !replaced.has(fileOf(item))), ...uploads.items]
+    .map((item) => ({ ...item, vector: decodeVector(item.vector) }));
   cacheKey = key;
   bm25 = new BM25(cache.map((item) => item.text)); // keyword index, built in memory
   return cache;
@@ -155,8 +165,15 @@ export async function search(question, topK = config.topK, mode = config.searchM
     }
   }
 
-  return items
+  const ranked = items
     .map(({ vector, ...rest }, i) => ({ ...rest, score: score[i], similarity: similarity[i], keyword: keyword[i] }))
-    .sort((a, b) => b.score - a.score)
-    .slice(0, topK);
+    .sort((a, b) => b.score - a.score);
+  if (config.rerank && mode === 'hybrid' && topK <= RERANK_MAX_TOPK) {
+    try {
+      return (await rerank(question, ranked.slice(0, Math.max(RERANK_POOL, topK)))).slice(0, topK);
+    } catch (err) {
+      console.warn(`Rerank skipped (${err.message}); using the hybrid ranking.`);
+    }
+  }
+  return ranked.slice(0, topK);
 }

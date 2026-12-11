@@ -89,6 +89,8 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | `src/embeddings.js` | 3. Embed (local model, free) + cosine similarity |
 | `src/vector-store.js` | 4. Store + 6. Hybrid search (merges meaning + keyword results) |
 | `src/keyword-search.js` | BM25 keyword scoring, used by the hybrid search |
+| `src/reranker.js` | Optional (`RERANK=1`): a local cross-encoder re-scores the best hybrid results |
+| `src/vector-codec.js` | Saves vectors as base64 Float32 text, so the index file is about 3× smaller |
 | `src/layout.js` | Learns each sheet's layout from the data: ID, title, result, priority and type columns, linked sheets, ID styles |
 | `src/rag.js` | 7. Answer a question: rewrite follow-ups, retrieve, prompt the AI and stream the answer |
 | `src/intent.js`, `src/ids.js`, `src/list-mode.js`, `src/prompt.js` | Parts of step 7: what a question asks for; test case IDs; picking sheets and filtering rows (list mode); the system prompt and what the AI is sent |
@@ -183,6 +185,7 @@ Settings come from `.env` (copy it from `.env.example`). Anything not set there 
 | `AI_FALLBACK_MODEL` | `.env` / Vercel | `gemini-2.5-flash-lite` (Gemini only) | Used after two busy (429/503) errors; the answer starts again. Empty turns it off |
 | `TOP_K` | `.env` | `3` (`.env.example` sets 5) | How many chunks are sent to the AI per question |
 | `SEARCH_MODE` | `.env` | `hybrid` | `hybrid` (meaning + keywords), `vector` (meaning only) or `keyword` (words only) |
+| `RERANK` | `.env` / Vercel | off | `1`: a cross-encoder (`Xenova/ms-marco-MiniLM-L-6-v2`, runs locally, ~23 MB) re-scores the best 20 hybrid results for normal questions. More exact, a little slower. `RERANK_MODEL` picks another one |
 | `PORT` | `.env` | `3000` | Web server port |
 | `HOST` | `.env` | `127.0.0.1` | Only this computer can open the app. `0.0.0.0` opens it to your whole network: set `APP_PASSWORD` too, because every question spends your API credit |
 | `APP_PASSWORD` | `.env` / Vercel | — (no password) | The page asks for it once (kept in that browser) before search, answers, uploads or deletes work |
@@ -330,7 +333,7 @@ The project is tested at three levels:
 | **End-to-end** | Playwright, 11 tests | Chat page in a real browser: loading indicator and live status, Markdown tables, citations that stay on the page, filter label, follow-up history, error messages, XSS protection, real search-only mode | No: the Claude answer is mocked |
 | **AI evaluation** | `npm run eval`, 35 questions (20 positive, 15 negative) | Real answers from Claude or Gemini: correct facts, no made-up answers, counts, follow-ups, traps | Yes (about a cent per run on Claude; free on the Gemini free tier, but slower because of its rate limit) |
 
-**GitHub Actions** (`.github/workflows/tests.yml`) runs the unit and E2E tests on every push and pull request; the badge at the top shows the result. The AI evaluation isn't run in CI, because it needs an API key and costs money; run it locally before releases.
+**GitHub Actions** (`.github/workflows/tests.yml`) runs the unit and E2E tests on every push and pull request; the badge at the top shows the result. The AI evaluation needs an API key and costs money, so it isn't run on every push: `.github/workflows/eval.yml` runs it every Monday and on demand (Actions → Eval → Run workflow, optionally with a filter such as `negative`), and uploads `eval/report.md` as an artifact. To turn it on, add `GOOGLE_API_KEY` (or `ANTHROPIC_API_KEY`) as a repository secret; set the `AI_PROVIDER` variable to `claude` to use Claude (default: `gemini`).
 
 Writing the E2E tests found a real bug: if the answer stream ended without text or an error, the bubble was left empty. It now says *"No answer was received. Please try again."*, and a test covers it.
 
@@ -413,6 +416,7 @@ When an answer is wrong, use **Search only** with the same question:
 | `chunkSize` 800 → 300 or 1500 | `src/config.js` | Smaller chunks = more precise but less context (affects .md/.txt/.pdf only) |
 | `TOP_K` 3 → 1 or 10 | `.env` | Too few misses answers; too many adds noise and cost |
 | `SEARCH_MODE` hybrid / vector / keyword | `.env` | Run `npm run eval` for each and compare pass rates |
+| `RERANK=1` | `.env` | Compare `npm run search` results with and without it (each result shows its `rerank` score) |
 | `KEYWORD_MIN_SHARE` 0.5 → 0 or 0.8 | `src/vector-store.js` | How strict keyword matches must be to count |
 | Edit the system prompt | `src/prompt.js` | Answer style, citation format, strictness |
 | `AI_MODEL=claude-sonnet-5-5` or `claude-opus-5-5` | `.env` | Better reasoning, higher cost; compare answer quality with Haiku |
@@ -420,10 +424,9 @@ When an answer is wrong, use **Search only** with the same question:
 | `COUNT` / `MAX_CHUNKS` | `src/examples.js` | How many example questions are written, and from how many chunks |
 
 ## Next steps
-- Swap `data/index.json` for a real vector DB (**ChromaDB**, **pgvector**, **Pinecone**).
+- Swap `data/index.json` for a real vector DB (**sqlite-vec**, **pgvector**, **Pinecone**) once the index grows past ~100,000 chunks. Until then the in-memory scan is fast enough: about 25 ms per search over 50,000 chunks.
 - Sync directly from Google Sheets instead of downloading CSVs.
 - Read text from images and scanned PDFs (OCR), or let the AI read screenshots of bugs.
-- Grow `eval/questions.json` to 30+ cases and run `npm run eval` in GitHub Actions on every push.
 
 ## Notes
 - The embedding model (`all-MiniLM-L6-v2`) runs on your CPU. The first run downloads about 25 MB into `.cache/`.

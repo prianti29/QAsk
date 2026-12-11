@@ -36,6 +36,9 @@ export const config = {
   topK: Number(process.env.TOP_K || 3),  // chunks per normal question (list questions send every matching row)
   // 'hybrid' (best), 'vector' or 'keyword'
   searchMode: process.env.SEARCH_MODE || 'hybrid',
+  // RERANK=1: a cross-encoder re-scores the best hybrid results (more exact, a bit slower)
+  rerank: /^(1|true|yes|on)$/i.test(process.env.RERANK || ''),
+  rerankModel: process.env.RERANK_MODEL || 'Xenova/ms-marco-MiniLM-L-6-v2',
   port: Number(process.env.PORT || 3000),
   // This computer only: every question spends your API credit.
   host: process.env.HOST || '127.0.0.1',

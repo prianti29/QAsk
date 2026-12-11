@@ -25,7 +25,7 @@ const HISTORY_TURNS = 3; // earlier question/answer pairs kept for follow-ups
 
 // Greetings, test pings and one-word replies: answered in code with example questions
 async function notAQuestionReply() {
-  const examples = (await loadExamples()).slice(0, 4).map((q) => `- *${q}*`).join('\n');
+  const examples = (await loadExamples()).questions.slice(0, 4).map((q) => `- *${q}*`).join('\n');
   return `Hi! I answer questions about your QA documents. Try for example:\n${examples}`;
 }
 
@@ -169,4 +169,4 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
 }
 
 // Internal helpers, exported for tests/unit
-export { numberedIds, numberedNotFound, isFilterOnly, REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, notFoundReply };
+export { notAQuestionReply, numberedIds, numberedNotFound, isFilterOnly, REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters, resultSummary, pickListSources, idCheck, notFoundReply };

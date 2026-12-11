@@ -8,3 +8,12 @@ fs.copyFileSync('node_modules/marked/lib/marked.umd.js', 'public/vendor/marked.j
 fs.copyFileSync('node_modules/dompurify/dist/purify.min.js', 'public/vendor/purify.js');
 
 execFileSync(process.execPath, ['src/ingest.js'], { stdio: 'inherit' });
+
+// RERANK=1: download the cross-encoder now, into .cache (bundled with the function, see
+// vercel.json), because the deployed function can't write files to download it later.
+const { config } = await import('../src/config.js');
+if (config.rerank) {
+  const { rerankScores } = await import('../src/reranker.js');
+  await rerankScores('warm up', ['the reranker model is downloaded']);
+  console.log(`Downloaded the reranker model ${config.rerankModel}`);
+}
