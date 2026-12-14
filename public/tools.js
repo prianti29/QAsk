@@ -35,15 +35,29 @@ document.getElementById('export-pdf').addEventListener('click', () => {
 });
 
 // ---- Dialogs ----------------------------------------------------------------
-function setupDialog(dialog, onSubmit) {
+// busyText: shown with a spinner on the main button while onSubmit runs. Until it ends the
+// dialog can't be closed or changed, because the server finishes the work anyway.
+function setupDialog(dialog, busyText, onSubmit) {
   const form = dialog.querySelector('form');
   const error = dialog.querySelector('.dialog-error');
   const ok = dialog.querySelector('.dialog-ok');
-  dialog.querySelector('.dialog-cancel').addEventListener('click', () => dialog.close());
+  const cancel = dialog.querySelector('.dialog-cancel');
+  const okText = ok.textContent;
+  let working = false;
+  const setWorking = (value) => {
+    working = value;
+    for (const el of form.elements) el.disabled = value;
+    ok.textContent = value ? busyText : okText;
+    ok.classList.toggle('loading-btn', value);
+    form.setAttribute('aria-busy', String(value));
+  };
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', (e) => { if (working) e.preventDefault(); }); // Escape
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (working) return;
     error.hidden = true;
-    ok.disabled = true;
+    setWorking(true);
     try {
       await onSubmit();
       dialog.close();
@@ -51,7 +65,7 @@ function setupDialog(dialog, onSubmit) {
       error.textContent = err.message;
       error.hidden = false;
     } finally {
-      ok.disabled = false;
+      setWorking(false);
     }
   });
   return {
@@ -74,7 +88,7 @@ function comparableSheets() {
     .flatMap((f) => (f.sheets ? f.sheets.map((s) => s.source) : [f.name]));
 }
 
-const compareDialog = setupDialog(document.getElementById('compare-dialog'), async () => {
+const compareDialog = setupDialog(document.getElementById('compare-dialog'), 'Comparing…', async () => {
   const before = compareBefore.value;
   const after = compareAfter.value;
   if (before === after) throw new Error('Choose two different sheets.');
@@ -114,7 +128,7 @@ document.getElementById('compare-btn').addEventListener('click', async () => {
 
 // ---- Import a Google Sheet ----------------------------------------------------
 const sheetsUrl = document.getElementById('sheets-url');
-const sheetsDialog = setupDialog(document.getElementById('sheets-dialog'), async () => {
+const sheetsDialog = setupDialog(document.getElementById('sheets-dialog'), 'Importing…', async () => {
   showUploadStatus('Importing the Google Sheet…', 'busy');
   let data;
   try {
@@ -129,12 +143,17 @@ const sheetsDialog = setupDialog(document.getElementById('sheets-dialog'), async
   await loadDocs();
   setScope([data.name]);
   showUploadStatus(`Imported ${data.name} (${data.chunks} ${data.chunks === 1 ? 'chunk' : 'chunks'}). Answers now come from this file only; choose "All documents" in "Ask about" to use everything.`, 'ok');
-  try {
-    const res = await api(`/api/files/${encodeURIComponent(data.name)}/examples`, { method: 'POST' });
-    const ex = await res.json();
-    if (res.ok && ex.questions?.length) renderExamples(ex.questions, ex.file);
-  } catch { /* keep the old buttons */ }
+  loadSheetExamples(data.name); // not awaited: the import is done, so the dialog can close
 });
+
+// Example questions about the imported sheet, for the buttons under the chat (the AI takes a while)
+async function loadSheetExamples(name) {
+  try {
+    const res = await api(`/api/files/${encodeURIComponent(name)}/examples`, { method: 'POST' });
+    const ex = await res.json();
+    if (res.ok && ex.questions?.length && scope.includes(name)) renderExamples(ex.questions, ex.file);
+  } catch { /* keep the old buttons */ }
+}
 
 document.getElementById('sheets-btn').addEventListener('click', () => {
   if (busy || uploading) return;

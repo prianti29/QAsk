@@ -31,7 +31,7 @@ main { max-width: 860px; margin: 0 auto; padding: 0 16px; }
 .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .examples button { background: var(--panel); color: var(--text); border: 1px solid var(--border);
                    border-radius: 999px; padding: 6px 12px; cursor: pointer; font-size: 0.85rem; }
-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+#ask-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 /* The question box stays at the bottom of the window while the chat scrolls behind it */
 #ask-form { position: sticky; bottom: 0; z-index: 5; padding: 14px 0 32px; background: var(--bg);
             box-shadow: 0 -18px 18px -6px var(--bg); }
@@ -227,14 +227,19 @@ body.sidebar-collapsed #sidebar-open { display: inline-flex; }
 .dialog h2 { margin: 0 0 6px; font-size: 1.1rem; }
 .dialog-help { margin: 0 0 14px; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
 .dialog label { display: flex; flex-direction: column; gap: 4px; margin-bottom: 12px; font-size: 0.9rem; font-weight: 600; }
-.dialog select, .dialog input { font: inherit; font-weight: 400; padding: 7px 9px; border-radius: 8px;
+.dialog select, .dialog input { width: 100%; min-width: 0; font: inherit; font-weight: 400; padding: 7px 9px; border-radius: 8px;
   border: 1px solid var(--border); background: var(--bg); color: var(--text); }
 .dialog-error { color: #d92d20; margin: 0 0 12px; font-size: 0.9rem; }
 .dialog-buttons { display: flex; justify-content: flex-end; gap: 8px; }
 .dialog-buttons button { font: inherit; padding: 7px 14px; border-radius: 8px; cursor: pointer;
   border: 1px solid var(--border); background: var(--panel); color: var(--text); }
 .dialog-buttons .dialog-ok { background: var(--accent); border-color: var(--accent); color: #fff; }
-.dialog-buttons .dialog-ok:disabled { opacity: 0.6; cursor: progress; }
+.dialog :disabled { opacity: 0.6; cursor: progress; }
+.dialog-buttons .loading-btn { display: inline-flex; align-items: center; gap: 8px; opacity: 1; }
+.loading-btn::before { content: ''; width: 14px; height: 14px; border-radius: 50%; border: 2px solid currentColor;
+  border-top-color: transparent; animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .loading-btn::before { animation-duration: 3s; } }
 
 /* Export PDF prints only the chat */
 @media print {

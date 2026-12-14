@@ -151,3 +151,70 @@ test.describe('import a Google Sheet', () => {
     await expect(dialog).toBeVisible();
   });
 });
+
+// Page-wide form styles once put the link box and the buttons on one line
+test.describe('dialog layout', () => {
+  for (const [opener, fields] of [['Import a Google Sheet', ['Link']], ['Compare test runs', ['Earlier run', 'Later run']]]) {
+    for (const width of [1280, 375]) {
+      test(`"${opener}" has full-width fields above right-aligned buttons at ${width}px`, async ({ page }) => {
+        await page.setViewportSize({ width, height: 800 });
+        if (width < 800) await page.getByRole('button', { name: 'Open sidebar' }).click();
+        await page.getByRole('button', { name: opener }).click();
+        const dialog = page.getByRole('dialog', { name: opener });
+        const form = await dialog.locator('form').boundingBox();
+        const ok = await dialog.locator('.dialog-ok').boundingBox();
+        let bottom = form.y;
+        for (const label of fields) {
+          const box = await dialog.getByLabel(label).boundingBox();
+          expect(Math.abs(box.width - form.width)).toBeLessThan(2);
+          expect(box.y).toBeGreaterThan(bottom); // one under the other
+          bottom = box.y + box.height;
+        }
+        expect(ok.y).toBeGreaterThan(bottom);
+        expect(Math.abs((ok.x + ok.width) - (form.x + form.width))).toBeLessThan(2);
+      });
+    }
+  }
+});
+
+test.describe('loading state', () => {
+  const LINK = 'https://docs.google.com/spreadsheets/d/1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789/edit';
+  const openImport = async (page) => {
+    await page.getByRole('button', { name: 'Import a Google Sheet' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Import a Google Sheet' });
+    await dialog.getByLabel('Link').fill(LINK);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    return dialog;
+  };
+
+  test('shows a spinner while importing, then closes without waiting for the example questions', async ({ page }) => {
+    let finish;
+    const imported = new Promise((r) => { finish = r; });
+    await page.route('**/api/import/google-sheet', async (route) => {
+      await imported;
+      await route.fulfill({ json: { name: 'opencart-login.csv', chunks: 23, sources: [] } });
+    });
+    await page.route('**/examples', () => {}); // the AI never answers
+    const dialog = await openImport(page);
+
+    const button = dialog.getByRole('button', { name: 'Importing…' });
+    await expect(button).toBeDisabled();
+    expect(await button.evaluate((b) => getComputedStyle(b, '::before').animationName)).toBe('spin');
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeDisabled();
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeVisible();
+
+    finish();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('#upload-status')).toContainText('Imported opencart-login.csv');
+  });
+
+  test('goes back to normal after an error, so it can be tried again', async ({ page }) => {
+    await page.route('**/api/import/google-sheet', (route) => route.fulfill({ status: 400, json: { error: 'Could not open that Google Sheet.' } }));
+    const dialog = await openImport(page);
+    await expect(dialog.getByRole('alert')).toHaveText('Could not open that Google Sheet.');
+    await expect(dialog.getByRole('button', { name: 'Import' })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeEnabled();
+    await expect(dialog.getByLabel('Link')).toHaveValue(LINK);
+  });
+});

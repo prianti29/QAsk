@@ -31,7 +31,10 @@ export async function importGoogleSheet(link, fetchImpl = fetch) {
   const id = sheetIdFrom(link);
   let res;
   try {
-    res = await fetchImpl(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, { redirect: 'follow' });
+    res = await fetchImpl(`https://docs.google.com/spreadsheets/d/${id}/export?format=xlsx`, {
+      redirect: 'follow',
+      signal: AbortSignal.timeout(60_000), // the page waits for this: don't hang forever
+    });
   } catch (err) {
     throw new UploadError(`Could not reach Google Sheets: ${err.message}`);
   }
