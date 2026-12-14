@@ -4,11 +4,37 @@
 import { describe, it, expect } from 'vitest';
 import {
   REFERS_BACK, LIST_INTENT, ALL_SOURCES_INTENT, ALL_TEST_CASES, NOT_A_QUESTION, expandShortIds, normalizeIds, suggestIds, isLookupOnly, detectFilters, describeFilters,
-  resultSummary, pickListSources, idCheck, isFilterOnly, notAQuestionReply,
+  resultSummary, pickListSources, idCheck, isFilterOnly, notAQuestionReply, numberedIds, ask,
 } from '../../src/rag.js';
-import { chunksFromSource } from '../../src/vector-store.js';
+import { chunksFromSource, withScope } from '../../src/vector-store.js';
 
 const loginRows = () => chunksFromSource('opencart-login.csv');
+
+// The fixture has no sheet numbered 1.1, 1.2 …: "1.5 test case" used to go to the AI, which
+// answered "Please provide a clear question". Now code says the number isn't there.
+describe('a number like "1.5" when no document numbers its rows that way', () => {
+  const askIn = (files, question) => withScope(files, () => ask(question));
+
+  it.each(['1.5 test case', '1.5 test csae', 'Give me 1.5 number test cases'])(
+    'answers "%s" in code with the IDs the file does use', async (q) => {
+      const { answer, sources, listOf } = await askIn(['opencart-logout.csv'], q);
+      expect(answer).toContain('**1.5 was not found** in opencart-logout.csv');
+      expect(answer).toMatch(/IDs from TC_LG_\d+ to TC_LG_\d+/);
+      expect(answer).toContain('No other document has a row with that number');
+      expect(sources).toEqual([]);
+      expect(listOf).toBeNull();
+    });
+
+  it('says so for all documents too', async () => {
+    const { answer } = await askIn([], 'test case 1.5');
+    expect(answer).toContain('**1.5 was not found** in your documents');
+  });
+
+  it('marks the number as not an ID style of these documents', async () => {
+    const [found] = await numberedIds('which tests wait 2.5 seconds before the timeout?');
+    expect(found).toMatchObject({ number: '2.5', rows: [], elsewhere: [], anyNumbered: false });
+  });
+});
 
 describe('LIST_INTENT (when to send every row)', () => {
   it.each([
