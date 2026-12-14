@@ -2,6 +2,7 @@
 // document excerpts, exact counts (<result_summary>) and ID checks (<id_check>).
 import { describeTables } from './layout.js';
 import { bySource } from './rows.js';
+import { resultText } from './results.js';
 
 export const SYSTEM_PROMPT = `You are QAsk, an assistant for a software QA team.
 Answer questions using ONLY the document excerpts provided inside <documents>.
@@ -39,9 +40,9 @@ export function resultSummary(chunks, layout = describeTables(bySource(chunks)))
   const multiFile = new Set(chunks.map((c) => c.source)).size > 1;
   for (const c of chunks) {
     const id = c.id.split('#')[1];
-    const values = SUMMARY_ROLES.map((r) => [layout.label(r), layout.value(c, r)]).filter(([, v]) => v);
+    const values = SUMMARY_ROLES.map((r) => [layout.label(r), resultText(layout.value(c, r))]).filter(([, v]) => v);
     const keys = values.map(([f, v]) => `${f} ${v}`);
-    const [result, priority] = [layout.value(c, 'result'), layout.value(c, 'priority')];
+    const [result, priority] = ['result', 'priority'].map((r) => resultText(layout.value(c, r))); // without notes
     if (result && priority) keys.push(`${layout.label('result')} ${result} + ${layout.label('priority')} ${priority}`);
     for (const key of keys) {
       add(multiFile ? `ALL FILES · ${key}` : key, id);

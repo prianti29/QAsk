@@ -5,13 +5,9 @@
 import { describeTables } from './layout.js';
 import { chunksFromSource, listSources, withScope } from './vector-store.js';
 import { keyOf } from './rows.js';
+import { outcome } from './results.js';
 
 export class CompareError extends Error {}
-
-const FAIL = /\b(fail(ed|ing|s)?|broken|error|bug|defect|ko)\b/i;
-const PASS = /\b(pass(ed|es)?|ok|success(ful)?|done|green)\b/i;
-// "pass", "fail" or "other" (blocked, skipped, not run, empty …)
-export const outcome = (value) => (!value ? 'other' : FAIL.test(value) ? 'fail' : PASS.test(value) ? 'pass' : 'other');
 
 const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s*\n\s*/g, '<br>').trim() || '—';
 

@@ -4,6 +4,7 @@ import { search } from './vector-store.js';
 import { getLayout, describeTables } from './layout.js';
 import { ALL_SOURCES_INTENT, ALL_TEST_CASES, RESULT_WORDS, REFERS_BACK, isFilterOnly } from './intent.js';
 import { keyOf, bySource } from './rows.js';
+import { outcome, resultText } from './results.js';
 
 const KEYWORD_EXTRAS = 3; // exact-word matches added when a list question fits no sheet
 const LIST_MAX = 200;    // most rows sent for one list question (a whole 100+ row sheet fits)
@@ -105,14 +106,13 @@ async function pickListSources(text, top, own = '') {
 // type match, so the AI reads 8 rows, not 61. Faster, cheaper, nothing to overlook.
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-// Result values by meaning, whatever a sheet calls them ("Fail", "Failed", "KO", "Not run" …):
-// [value looks like, question words for it]
-const RESULT_KINDS = {
-  fail: [/^(fail(ed|ure)?|ko|nok|not ok|error|defect)$/i, /\bfail(ed|ing|s|ures?)?\b/i],
-  pass: [/^(pass(ed)?|ok|success(ful)?|done)$/i, /\bpass(ed|ing|es)?\b/i],
-  blocked: [/^(blocked|not run|not executed|skipped|pending|untested|n\/?a)$/i, /\b(blocked|not\s+executed|not\s+run|skipped)\b/i],
+// The question's words for each kind of result. What a cell means, whatever a sheet calls
+// it ("Fail", "KO", "Not run" …), is decided in results.js.
+const RESULT_WORDS_FOR = {
+  fail: /\bfail(ed|ing|s|ures?)?\b/i,
+  pass: /\bpass(ed|ing|es)?\b/i,
+  blocked: /\b(blocked|not\s+executed|not\s+run|skipped)\b/i,
 };
-const kindOf = (value) => Object.keys(RESULT_KINDS).find((k) => RESULT_KINDS[k][0].test(value.trim()));
 // "not matched / mismatch / differ" = every result except passed ones
 const MISMATCH_WORDS = /\b(mismatch(ed|es)?|(not|n.t|un)\s*match(ed|es|ing)?|differ(s|ent|ence)?)\b/i;
 // Filter by result only for questions about tests or runs, so "What happens after
@@ -129,8 +129,8 @@ function detectFilters(text, rows, layout = describeTables(bySource(rows))) {
   if (results.size && RESULT_CONTEXT.test(text)) {
     const want = named(results);
     for (const v of results) {
-      const kind = kindOf(v);
-      if (kind && RESULT_KINDS[kind][1].test(text)) want.add(v);
+      const kind = outcome(v);
+      if (RESULT_WORDS_FOR[kind]?.test(text)) want.add(v);
       if (MISMATCH_WORDS.test(text) && kind !== 'pass') want.add(v);
     }
     if (want.size && want.size < results.size) filters.push({ role: 'result', field: layout.label('result'), values: want });
@@ -150,7 +150,7 @@ function detectFilters(text, rows, layout = describeTables(bySource(rows))) {
   return filters;
 }
 const describeFilters = (filters) =>
-  filters.map((f) => `${f.field} = ${[...f.values].join(' or ')}`).join(' and ');
+  filters.map((f) => `${f.field} = ${[...new Set([...f.values].map(resultText))].join(' or ')}`).join(' and ');
 
 // ---- Search -----------------------------------------------------------------
 // Normal question: the TOP_K closest chunks. List question: every matching row of the

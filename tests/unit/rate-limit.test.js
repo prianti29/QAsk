@@ -37,6 +37,11 @@ describe('rate limits', () => {
     expect(JSON.parse(text)).toEqual({ type: 'error', error: expect.stringMatching(/Too many questions/) });
   });
 
+  it('counts AI-written example questions too', async () => {
+    // The limit was used up above, so this is refused before any AI call
+    expect((await post('/api/files/opencart-login.csv/examples', 'letmein')).status).toBe(429);
+  });
+
   it('does not count questions against search', async () => {
     expect((await post('/api/search', 'letmein', { question: 'login' })).status).toBe(200);
   });

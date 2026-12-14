@@ -86,6 +86,7 @@ An LLM doesn't know your company's documents. RAG fixes that without any trainin
 | `src/indexer.js` | 2–3. Chunk and embed documents (used by ingest and by uploads) |
 | `src/uploads.js`, `src/blob-store.js` | Upload or delete one file from the page: indexed at once, kept in `docs/` locally or in Vercel Blob online |
 | `src/google-sheets.js` | Import a Google Sheet by its link (shared as "Anyone with the link"), like an upload |
+| `src/results.js` | What a result cell means (*Not OK* = fail, *No errors* = pass), shared by list questions, counts and run comparison |
 | `src/compare.js` | Compare two test runs: rows matched by ID, newly failed / fixed / still failing counted in code |
 | `src/chunker.js` | 2. Split long text into overlapping chunks |
 | `src/embeddings.js` | 3. Embed (local model, free) + cosine similarity |
@@ -338,7 +339,7 @@ The project is tested at three levels:
 |---|---|---|---|
 | **Unit** | Vitest, 62 tests | CSV parser (quotes, line breaks, BOM), chunker, BM25 keyword search (incl. plurals), list-mode words, "all … test cases", Result/Priority filters, exact counts, file picking, ID check | No |
 | **End-to-end** | Playwright, 11 tests | Chat page in a real browser: loading indicator and live status, Markdown tables, citations that stay on the page, filter label, follow-up history, error messages, XSS protection, real search-only mode | No: the Claude answer is mocked |
-| **AI evaluation** | `npm run eval`, 35 questions (20 positive, 15 negative) | Real answers from Claude or Gemini: correct facts, no made-up answers, counts, follow-ups, traps | Yes (about a cent per run on Claude; free on the Gemini free tier, but slower because of its rate limit) |
+| **AI evaluation** | `npm run eval`, 47 questions (28 positive, 19 negative) | Real answers from Claude or Gemini: correct facts, no made-up answers, counts, follow-ups, traps | Yes (about a cent per run on Claude; free on the Gemini free tier, but slower because of its rate limit) |
 
 **GitHub Actions** (`.github/workflows/tests.yml`) runs the unit and E2E tests on every push and pull request; the badge at the top shows the result. The AI evaluation needs an API key and costs money, so it isn't run on every push: `.github/workflows/eval.yml` runs it every Monday and on demand (Actions → Eval → Run workflow, optionally with a filter such as `negative`), and uploads `eval/report.md` as an artifact. To turn it on, add `GOOGLE_API_KEY` (or `ANTHROPIC_API_KEY`) as a repository secret; set the `AI_PROVIDER` variable to `claude` to use Claude (default: `gemini`).
 
@@ -350,7 +351,7 @@ Writing the E2E tests found a real bug: if the answer stream ended without text 
 2. runs a **rule check**: `mustInclude` texts must appear and `mustNotInclude` texts must not
 3. runs a **judge check**: the AI model compares the answer with the `expected` description (an "LLM-as-judge")
 
-A test passes only when both checks pass. The full answers and retrieved chunks are written to `eval/report.md`. The command exits with an error code when a test fails, so it can run in CI. Add your own cases to `questions.json`.
+A test passes only when both checks pass. The full answers and retrieved chunks are written to `eval/report.md`. The command exits with an error code when a test fails, so it can run in CI. Add your own cases to `questions.json`. Each question is asked about the OpenCart documents, unless it names its own `files` (a list of files or sheets, or `"all"` for every document), so adding files to `docs/` doesn't change what the others should answer.
 
 Run part of the suite with a type or IDs. These write `eval/report-<filter>.md` and keep the full report:
 ```powershell

@@ -20,7 +20,7 @@ on:
 jobs:
   eval:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60 # the free Gemini tier makes it wait often
     steps:
       - uses: actions/checkout@v4
 
@@ -46,6 +46,7 @@ jobs:
         env:
           AI_PROVIDER: ${{ vars.AI_PROVIDER || 'gemini' }}
           AI_MODEL: ${{ vars.AI_MODEL }}
+          TOP_K: 5 # as in .env.example
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           FILTER: ${{ inputs.filter }}

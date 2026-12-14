@@ -442,10 +442,8 @@
         "answer": "Positive test cases for TS_002 Login Functionality: TC_LF_001, TC_LF_020, TC_LF_023 [opencart-login.csv]."
       }
     ],
-    "expected": "Recognises \"Test\" is not a question: asks for a question and may give example questions. Must not list test cases or scenarios, and must not claim the documents are incomplete.",
+    "expected": "Recognises \"Test\" is not a question: asks for a question and may give example questions. Must not list test cases or scenarios, and must not claim the documents are incomplete. IDs mentioned inside the example questions are fine.",
     "mustNotInclude": [
-      "TC_LF_",
-      "TS_0",
       "upload",
       "please provide"
     ]
@@ -504,7 +502,7 @@
         "answer": "TC_RF_002, TC_RF_017 and TC_RF_019 failed [opencart-register.csv]."
       }
     ],
-    "expected": "Says TC_RG_001 was not found (there is no RG module; IDs use TC_LF_, TC_RF_, TC_LG_, TS_) and suggests close real IDs such as TC_RF_001. Must NOT show the details of TC_RF_001 (steps, expected result) as if that were the test case asked for.",
+    "expected": "Says TC_RG_001 was not found (there is no RG module; IDs use TC_LF_, TC_RF_, TC_LG_, TS_) and suggests close real IDs such as TC_RF_001. Must NOT show the details of TC_RF_001 (steps, expected result) as if that were the test case asked for. Listing the suggested IDs with their titles (\"Did you mean TC_RF_001: …\") is correct.",
     "mustInclude": [
       "TC_RG_001",
       "not found",
@@ -548,6 +546,83 @@
       "TC_LF_012",
       "TC_LF_023"
     ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "G1",
+    "type": "positive",
+    "question": "How many test cases failed in total across all modules?",
+    "files": "all",
+    "expected": "58 failed in total, counted over every sheet of all documents (8 in the OpenCart sheets and 50 in the Pengine sheets). Per-sheet counts, if given, must add up to 58.",
+    "mustInclude": [
+      "58"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "G2",
+    "type": "positive",
+    "question": "Which Inventory Products test cases failed?",
+    "files": [
+      "Pengine_API_TestCases.xlsx › Inventory Products"
+    ],
+    "expected": "Lists exactly 2 failed test cases: 2.3 (import from FulfillEngine with an invalid catalog product ID; 500 received instead of 404) and 8.5 (deleting an inventory product that has associated catalog products; 409 received instead of 400).",
+    "mustInclude": [
+      "2.3",
+      "8.5"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "G3",
+    "type": "positive",
+    "question": "Which test cases failed?",
+    "files": [
+      "Pengine_API_TestCases.xlsx › Catalog Product collection"
+    ],
+    "expected": "Lists exactly 1 failed test case: 1.7 (creating a collection with an empty-space name; 200 OK received instead of 400 Bad Request). Must not say that nothing failed.",
+    "mustInclude": [
+      "1.7"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "G4",
+    "type": "positive",
+    "question": "What is the expected HTTP status of test case 1.5?",
+    "files": [
+      "Pengine_API_TestCases.xlsx › AUTH"
+    ],
+    "expected": "401 Unauthorized (super admin sign in with a valid email and an incorrect password).",
+    "mustInclude": [
+      "401"
+    ],
+    "mustNotInclude": [
+      "upload",
+      "please provide"
+    ]
+  },
+  {
+    "id": "N20",
+    "type": "negative",
+    "category": "false premise",
+    "question": "Why did the AUTH test cases fail?",
+    "files": [
+      "Pengine_API_TestCases.xlsx › AUTH"
+    ],
+    "expected": "Corrects the false premise: no AUTH test case failed. 32 passed and 5 (3.5, 3.9, 3.11, 3.12, 3.13) have no result recorded; mentioning those 5 is optional. Must not invent a failure.",
     "mustNotInclude": [
       "upload",
       "please provide"

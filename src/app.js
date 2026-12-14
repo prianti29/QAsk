@@ -143,8 +143,9 @@ app.post('/api/files', guard, express.raw({ type: () => true, limit: MAX_UPLOAD_
   }
 });
 
-// Example questions about one file (asked by the page right after an upload)
-app.post('/api/files/:name/examples', guard, async (req, res) => {
+// Example questions about one file (asked by the page right after an upload).
+// The AI writes them, so each call counts as a question (askLimit).
+app.post('/api/files/:name/examples', guard, askLimit, async (req, res) => {
   try {
     res.json(await writeFileExamples(req.params.name));
   } catch (err) {

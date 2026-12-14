@@ -1,7 +1,7 @@
 // Comparing two test runs: rows matched by ID, results compared in code.
 // The "later run" is the fixture's login sheet with a few results changed.
 import { describe, it, expect } from 'vitest';
-import { compareRows, compareMarkdown, compareSources, outcome, CompareError } from '../../src/compare.js';
+import { compareRows, compareMarkdown, compareSources, CompareError } from '../../src/compare.js';
 import { chunksFromSource } from '../../src/vector-store.js';
 
 const LOGIN = 'opencart-login.csv';
@@ -19,11 +19,6 @@ async function laterRun(changes = {}, { drop = [], add = [] } = {}) {
   return [...copy, ...add.map((id) => ({ ...rows[0], id: `${LATER}#${id}`, source: LATER, file: LATER,
     text: rows[0].text.replace(/^(Test Case ID|ID)?[^:\n]*: .*$/m, (line) => line.replace(/: .*/, `: ${id}`)).replace(`[${LOGIN}]`, `[${LATER}]`) }))];
 }
-
-describe('outcome', () => {
-  it.each([['Fail', 'fail'], ['Failed', 'fail'], ['Pass', 'pass'], ['Passed', 'pass'], ['OK', 'pass'],
-    ['Blocked', 'other'], ['Not Run', 'other'], ['', 'other']])('"%s" is %s', (v, o) => expect(outcome(v)).toBe(o));
-});
 
 describe('compareRows', () => {
   it('finds newly failed, fixed and still failing test cases', async () => {
