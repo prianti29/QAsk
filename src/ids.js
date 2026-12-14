@@ -53,7 +53,9 @@ async function expandShortIds(text) {
 // "1.5", "test case 6.13": sheets numbered by section (1.1, 1.2, 2.1 …) use just the number
 // as the ID. Each one found in the question gets the rows with that ID in the chosen documents,
 // and the other documents that have it (to point there when the chosen ones don't).
-// Not "HTTP 1.1", "version 2.0" or "1.2.3", and only when some sheet numbers its rows this way.
+// Not "HTTP 1.1", "version 2.0" or "1.2.3". When no sheet numbers its rows this way, every
+// number comes back with no rows and anyNumbered: false, so "1.5 test case" still gets a
+// definite "not found" (see rag.js) instead of going to the AI.
 const NUMBERED_ID = /(?<![\w./])(\d{1,3}\.\d{1,3})(?!\w|\.\d)/g;
 async function numberedIds(text) {
   const asked = [...text.matchAll(NUMBERED_ID)]
@@ -62,13 +64,13 @@ async function numberedIds(text) {
   if (!asked.length) return [];
   const everyRow = await withScope([], allRows); // all documents, not only the chat's choice
   const numbered = everyRow.filter((c) => /^\d+\.\d+/.test(keyOf(c)));
-  if (!numbered.length) return [];
   const inScope = new Set(await listSources());
   return [...new Set(asked)].map((number) => {
     // "3.5 (2)": the second row numbered 3.5 in a sheet
     const same = numbered.filter((c) => keyOf(c) === number || keyOf(c).startsWith(`${number} (`));
     return {
       number,
+      anyNumbered: numbered.length > 0,
       rows: same.filter((c) => inScope.has(c.source)),
       elsewhere: [...new Set(same.filter((c) => !inScope.has(c.source)).map((c) => c.source))],
     };
