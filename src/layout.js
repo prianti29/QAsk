@@ -21,20 +21,24 @@ const TITLE_NAMES = [/\b(title|summary|name)\b/, /^(test )?(case|scenario)$/, /\
 // ---- Rows -------------------------------------------------------------------
 // Ingest stores a row as "[file]" then one "Column: value" line per filled cell. A value can
 // span several lines, so only names that start a line in most rows count as columns.
+// Cells often hold JSON (API tests): its lines are indented or start with a quote, which the
+// loader's trimmed headers never do, so `    "type": "error"` is not a column. Nor is "https://…".
+const columnName = (line) => line.match(/^(?![\s"']|https?:\/\/)([^:\n[\]]{1,60}):/i)?.[1];
+
 function columnsOf(rows) {
   const counts = new Map();
   for (const r of rows) {
     const seen = new Set();
     for (const line of r.text.split('\n')) {
-      const m = line.match(/^([^:\n[\]]{1,60}):/);
-      if (m && !seen.has(m[1])) seen.add(m[1]);
+      const name = columnName(line);
+      if (name) seen.add(name);
     }
     for (const name of seen) counts.set(name, (counts.get(name) || 0) + 1);
   }
   // The first column (the ID) is in every row; keep the sheet's own column order
   const order = [];
   for (const line of rows[0]?.text.split('\n') || []) {
-    const name = line.match(/^([^:\n[\]]{1,60}):/)?.[1];
+    const name = columnName(line);
     if (name && !order.includes(name)) order.push(name);
   }
   for (const name of counts.keys()) if (!order.includes(name)) order.push(name);
@@ -45,7 +49,7 @@ function fieldsOf(text, columns) {
   const fields = new Map();
   let current = null;
   for (const line of text.split('\n')) {
-    const name = line.match(/^([^:\n[\]]{1,60}):/)?.[1];
+    const name = columnName(line);
     if (name && columns.includes(name)) {
       current = name;
       fields.set(name, line.slice(name.length + 1).trim());
