@@ -9,7 +9,7 @@ import { search, listFiles, withScope } from './vector-store.js';
 import { addFile, removeFile, writeFileExamples, UploadError, MAX_UPLOAD_BYTES } from './uploads.js';
 import { SUPPORTED } from './loaders.js';
 import { loadExamples } from './examples.js';
-import { keyName, providerName, isBusyError } from './llm.js';
+import { keyName, providerName, isBusyError, rejectedFallback } from './llm.js';
 import { compareSources, CompareError } from './compare.js';
 import { importGoogleSheet } from './google-sheets.js';
 
@@ -112,7 +112,13 @@ app.post('/api/ask', guard, askLimit, async (req, res) => {
     send({ type: 'sources', sources, searchQuery, listOf });
   } catch (err) {
     if (isBusyError(err)) {
-      send({ type: 'error', error: `${providerName()} is very busy right now (high demand at the AI provider). Please try again in a minute.` });
+      // The backup model would have helped here, had the provider still accepted it
+      const fallback = rejectedFallback();
+      send({
+        type: 'error',
+        error: `${providerName()} is very busy right now (high demand at the AI provider). Please try again in a minute.`
+          + (fallback ? ` The backup model "${fallback}" could not help: ${providerName()} no longer accepts it, so update AI_FALLBACK_MODEL in your .env file and restart.` : ''),
+      });
       return res.end();
     }
     // Full details stay in the server log; the browser gets a short message without them
