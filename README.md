@@ -15,8 +15,9 @@ Built with **Node.js + RAG (Retrieval-Augmented Generation) + Claude or Gemini**
 
 **Highlights**
 - **Hybrid search** (meaning + keywords) took the answer-quality suite from 8/11 to 11/11.
+- **Search quality is measured on every push:** recall@5 is 1.00 with hybrid search and 0.60 with meaning alone, on 15 labelled questions. The build fails if it drops.
 - **The code does the exact work** (filtering by result, priority and type; counting; checking IDs) and **the AI does the explaining**, which cut input tokens by about 3×.
-- **Tested at three levels:** Vitest unit tests, Playwright browser tests in GitHub Actions, and an LLM-as-judge suite of 47 questions, 19 of them traps such as false premises, made-up IDs and prompt injection.
+- **Tested at four levels:** Vitest unit tests, Playwright browser tests and a retrieval eval in GitHub Actions, and an LLM-as-judge suite of 47 questions, 19 of them traps such as false premises, made-up IDs and prompt injection.
 
 ---
 
@@ -151,6 +152,7 @@ npm start
 | `npm run examples` | Rewrite the example question buttons from the current index | Yes |
 | `npm start` | Web chat at http://localhost:3000 | Yes (the "Search only" box works without) |
 | `npm run eval` | Run the AI answer-quality suite and write `eval/report.md` | Yes |
+| `npm run eval:retrieval` | Score the search (recall@K, MRR) against the labelled questions | No |
 | `npm test` | Run all code tests: unit (Vitest) + end-to-end (Playwright) | No |
 | `npm run test:unit` | Unit tests only (about 1 second) | No |
 | `npm run test:e2e` | Browser tests of the chat page (needs `npm run ingest` once) | No |
@@ -332,12 +334,12 @@ Notes: the first question after a quiet period is slower (the function starts an
 ├── data/
 │   ├── examples.json     ← example questions for the UI (committed)
 │   └── index.json        ← vector index, rebuilt by ingest (git-ignored)
-├── eval/                 ← AI answer-quality suite (questions.json) and its report
+├── eval/                 ← eval questions with expected answers and chunks (questions.json), and the AI report
 ├── tests/
 │   ├── unit/             ← Vitest unit tests
 │   ├── e2e/              ← Playwright tests of the chat page
 │   └── fixtures/         ← small fake index used by the unit tests
-├── .github/workflows/    ← GitHub Actions: tests on every push, the AI eval every Monday
+├── .github/workflows/    ← GitHub Actions: tests and retrieval eval on every push, the AI eval every Monday
 ├── .env.example          ← settings template (no real key!)
 └── .env                  ← your real key (git-ignored)
 ```
@@ -346,17 +348,44 @@ Notes: the first question after a quiet period is slower (the function starts an
 
 ## Test it like a QA engineer 🧪
 
-The project is tested at three levels:
+The project is tested at four levels:
 
 | Level | Tool | What it checks | Needs API key / costs money? |
 |---|---|---|---|
-| **Unit** | Vitest, 281 tests in 18 files | CSV parser (quotes, line breaks, BOM), file loaders (Excel, Word, PowerPoint, JSON), chunker, BM25 keyword search (incl. plurals), list-mode words, "all … test cases", Result/Priority filters, what a result cell means, exact counts, file picking, ID checks (loosely typed, short and numbered IDs), a sheet with a different layout, run comparison, Google Sheets import, chat and table export, uploads to Vercel Blob, the password, rate limits, retries and the fallback model | No |
+| **Unit** | Vitest, 297 tests in 20 files | CSV parser (quotes, line breaks, BOM), file loaders (Excel, Word, PowerPoint, JSON), chunker, BM25 keyword search (incl. plurals), list-mode words, "all … test cases", Result/Priority filters, what a result cell means, exact counts, file picking, ID checks (loosely typed, short and numbered IDs), a sheet with a different layout, run comparison, Google Sheets import, chat and table export, uploads to Vercel Blob, the password, rate limits, retries and the fallback model | No |
 | **End-to-end** | Playwright, 50 tests | Chat page in a real browser: loading indicator and live status, Markdown tables, copy and download, citations that stay on the page, filter label, follow-up history, error messages, XSS protection, real search-only mode, saved chats and the sidebar (also at phone width), upload and delete, the "Ask about" picker, chat export, run comparison, Google Sheets import | No: the AI answer is mocked |
+| **Retrieval evaluation** | `npm run eval:retrieval`, 30 of the 47 questions | The right chunks come back: recall@K, MRR, and whether every expected row reaches the AI | No |
 | **AI evaluation** | `npm run eval`, 47 questions (28 positive, 19 negative) | Real answers from Claude or Gemini: correct facts, no made-up answers, counts, follow-ups, traps | Yes (about a cent per run on Claude; free on the Gemini free tier, but slower because of its rate limit) |
 
-**GitHub Actions** (`.github/workflows/tests.yml`) runs ESLint, a security audit (`npm audit`) and the unit and E2E tests on every push and pull request; the badge at the top shows the result. The AI evaluation needs an API key and costs money, so it isn't run on every push: `.github/workflows/eval.yml` runs it every Monday and on demand (Actions → Eval → Run workflow, optionally with a filter such as `negative`), and uploads `eval/report.md` as an artifact. To turn it on, add `GOOGLE_API_KEY` (or `ANTHROPIC_API_KEY`) as a repository secret; set the `AI_PROVIDER` variable to `claude` to use Claude (default: `gemini`).
+**GitHub Actions** (`.github/workflows/tests.yml`) runs ESLint, a security audit (`npm audit`), the unit and E2E tests and the retrieval evaluation on every push and pull request; the badge at the top shows the result. The AI evaluation needs an API key and costs money, so it isn't run on every push: `.github/workflows/eval.yml` runs it every Monday and on demand (Actions → Eval → Run workflow, optionally with a filter such as `negative`), and uploads `eval/report.md` as an artifact. To turn it on, add `GOOGLE_API_KEY` (or `ANTHROPIC_API_KEY`) as a repository secret; set the `AI_PROVIDER` variable to `claude` to use Claude (default: `gemini`).
 
 Writing the E2E tests found a real bug: if the answer stream ended without text or an error, the bubble was left empty. It now says *"No answer was received. Please try again."*, and a test covers it.
+
+### Retrieval quality (`npm run eval:retrieval`)
+This checks the search on its own, without the AI, so it is free and gives the same scores every time. 30 of the questions in `eval/questions.json` say which chunks should come back:
+- `expectedChunks` (15 questions): the few chunks that hold the answer. Search must rank them near the top.
+- `expectedRows` (15 questions): every row a list question must return, such as the 4 failed login tests. `..` writes a range: `opencart-login.csv#TC_LF_001..TC_LF_023`.
+
+The other 17 have no label: questions about something that isn't there (made-up IDs, off-topic questions, missing fields, failures that never happened) have no right chunk, follow-ups are rewritten by the AI before the search, *"test case 1.5"* is looked up by its number instead of searched, and G1 would need 104 rows.
+
+**Search ranking** (the 15 questions with `expectedChunks`)
+
+| Search | Recall@3 | Recall@5 | MRR@5 |
+|---|---|---|---|
+| `vector` (meaning only) | 0.56 | 0.60 | 0.52 |
+| `keyword` (BM25) | 0.96 | **1.00** | 0.80 |
+| `hybrid` | 0.96 | **1.00** | 0.74 |
+| `hybrid` + `RERANK=1` | 0.98 | **1.00** | **0.83** |
+
+- **Recall@K:** the share of the expected chunks found in the top K.
+- **MRR** (mean reciprocal rank): how high the first right chunk is. 1 = always on top, 0.5 = second on average.
+- Several of these questions contain an exact ID or value (`TC_RF_002`, `P0`), which suits keyword search. 15 questions is a small set, so treat small differences as noise.
+
+**Sent to the AI** (all 30 questions, list mode included): all 30 get every expected chunk with `TOP_K=5`. With `TOP_K=3`, P1 loses one of its 3 chunks, so set `TOP_K=5` in `.env` before you run it.
+
+The first run scored 28/30 and found a real bug. N7 (*"Why did TC_LG_003 fail?"*, when it passed) and N14 (*"… TC_LF_012 has passed now"*, when it failed) name a test case together with the wrong result, so the result filter dropped the very row they ask about. That row is now sent too, with a note that it doesn't match the filter.
+
+The command exits with an error, and the build fails, when recall@5 is below 0.98, MRR@5 is below 0.72, or any question misses a chunk. The limits are at the top of `src/retrieval-eval.js`.
 
 ### AI answer quality (`npm run eval`)
 `eval/questions.json` holds positive questions (the answer is in the docs) and negative ones (it isn't, so the bot must say so and not make anything up). For each question, `src/eval.js`:
@@ -421,7 +450,7 @@ To see it, run `npm run search "Give me TC_LF_018"`: the meaning score is only 0
 ### Manual checks
 This is an AI system, so test it the way you would test any product:
 
-1. **Retrieval accuracy:** for 10 questions, write down which chunk *should* come back. Run `npm run search` and count how often it's in the top results (this is called "recall@K").
+1. **Retrieval accuracy:** for your own documents, write down which chunk *should* come back for 10 questions. Add them to `eval/questions.json` as `expectedChunks` and run `npm run eval:retrieval`.
 2. **Hallucination:** ask about things that are *not* in the docs. Does it admit it doesn't know?
 3. **Citation correctness:** open each cited chunk. Does it really say what the answer claims?
 4. **Paraphrase robustness:** "login lockout" vs. "user blocked after wrong passwords" should both work.
@@ -439,8 +468,8 @@ When an answer is wrong, use **Search only** with the same question:
 |---|---|---|
 | `chunkSize` 800 → 300 or 1500 | `src/config.js` | Smaller chunks = more precise but less context (affects .md/.txt/.pdf only) |
 | `TOP_K` 3 → 1 or 10 | `.env` | Too few misses answers; too many adds noise and cost |
-| `SEARCH_MODE` hybrid / vector / keyword | `.env` | Run `npm run eval` for each and compare pass rates |
-| `RERANK=1` | `.env` | Compare `npm run search` results with and without it (each result shows its `rerank` score) |
+| `SEARCH_MODE` hybrid / vector / keyword | `.env` | `npm run eval:retrieval` shows all three side by side; run `npm run eval` for each to compare the answers |
+| `RERANK=1` | `.env` | Compare `npm run eval:retrieval` and `npm run search` results with and without it (each result shows its `rerank` score) |
 | `KEYWORD_MIN_SHARE` 0.5 → 0 or 0.8 | `src/vector-store.js` | How strict keyword matches must be to count |
 | Edit the system prompt | `src/prompt.js` | Answer style, citation format, strictness |
 | `AI_MODEL=claude-sonnet-5-5` or `claude-opus-5-5` | `.env` | Better reasoning, higher cost; compare answer quality with Haiku |

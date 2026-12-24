@@ -61,12 +61,15 @@ export function buildPrompt(question, chunks, listOf, summaryRows = [], ids = ''
     .join('\n');
   const summary = listOf ? resultSummary(summaryRows, layout) : '';
   const extra = listOf?.extras ? ` Plus ${listOf.extras} related excerpts from other documents.` : '';
+  const named = listOf?.named?.length
+    ? ` ${listOf.named.join(', ')}, which the question names, ${listOf.named.length === 1 ? 'does' : 'do'} NOT match this filter; included below so you can see the real values.`
+    : '';
   let note = 'These are the most relevant excerpts, not the complete documents.';
   if (listOf?.filters) {
     note = listOf.matched === 0
-      ? `Filtered by code: NO rows of ${listOf.source} have ${listOf.filters} (checked all ${listOf.total} rows).${extra}`
+      ? `Filtered by code: NO rows of ${listOf.source} have ${listOf.filters} (checked all ${listOf.total} rows).${named}${extra}`
       : `Filtered by code: these are ALL ${listOf.matched} rows of ${listOf.source} with ${listOf.filters} `
-        + `(the COMPLETE set of matching rows, out of ${listOf.total}). Rows that do not match were left out on purpose.${extra}`;
+        + `(the COMPLETE set of matching rows, out of ${listOf.total}). Rows that do not match were left out on purpose.${named}${extra}`;
   } else if (listOf) {
     note = listOf.sent === listOf.total
       ? `These are ALL ${listOf.total} rows of ${listOf.source} (the COMPLETE set).${extra}`
