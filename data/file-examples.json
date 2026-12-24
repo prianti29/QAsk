@@ -24,5 +24,18 @@
       "What HTTP status code is expected for seller sign in for store with admin access?",
       "What message is returned when an email field is missing during super admin sign-in?"
     ]
+  },
+  "PetAPI.xlsx": {
+    "added": 1797229174710,
+    "questions": [
+      "What is the expected status when uploading an image for a non-existent pet?",
+      "What was the received HTTP status when creating a pet with an invalid status enum?",
+      "What is the expected HTTP status for updating a pet category without an ID?",
+      "What is the URL for getting pets by sold status?",
+      "What expected content is returned when placing an order with complete set to false?",
+      "What is the test result for creating users with an empty username?",
+      "What status code is received when updating a user with a boolean password instead of string?",
+      "What is the expected HTTP status when logging in with an empty username?"
+    ]
   }
 }

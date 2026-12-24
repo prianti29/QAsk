@@ -11,6 +11,7 @@
     "examples": "node src/examples-cli.js",
     "start": "node src/server.js",
     "eval": "node src/eval.js",
+    "eval:retrieval": "node src/retrieval-eval.js",
     "test": "npm run test:unit && npm run test:e2e",
     "test:unit": "vitest run",
     "test:e2e": "playwright test",

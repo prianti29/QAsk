@@ -50,6 +50,23 @@ test('page loads with a title, an input and 4 example questions', async ({ page 
   await expect(page.locator('#examples button')).toHaveCount(4);
 });
 
+// Not mocked: the server answers this in code, with no AI call. It used to reach the AI,
+// which replied "Please provide a clear question or request about the documents".
+for (const question of ['1.5 test case', '1.5 test csae', 'Give me 1.5 number test cases']) {
+  test(`"${question}" in a file without that number says it was not found`, async ({ page }) => {
+    await page.route('**/api/ask', (route) => {
+      const body = route.request().postDataJSON();
+      return route.continue({ postData: JSON.stringify({ ...body, files: ['opencart-logout.csv'] }) });
+    });
+    await askQuestion(page, question);
+
+    const answer = page.locator('.msg.bot').last();
+    await expect(answer).toContainText('1.5 was not found in opencart-logout.csv');
+    await expect(answer).toContainText('IDs from TC_LG_001 to TC_LG_011');
+    await expect(answer).not.toContainText('Please provide a clear question');
+  });
+}
+
 test('shows a loading indicator and disables Ask while waiting', async ({ page }) => {
   await mockAsk(page, askStream({ text: FAILED_TABLE, sources: SOURCES }), { delayMs: 1500 });
   await askQuestion(page, 'which high priority login test cases failed?');

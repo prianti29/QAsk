@@ -72,7 +72,8 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
     }
   }
   // "1.5" that the chosen documents don't have: say so in code, instead of the AI calling it
-  // an unclear question. Allows one stray word ("1.5 test csae").
+  // an unclear question. Allows one stray word ("1.5 test csae"). Also when no document at
+  // all numbers its rows this way.
   const numbered = await numberedIds(question);
   const numberedMissing = numbered.filter((n) => !n.rows.length);
   const leftover = question.replace(NUMBERED_ID, ' ').replace(LOOKUP_FILLER, ' ')
@@ -122,7 +123,9 @@ export async function ask(question, onText = () => {}, history = [], onStatus = 
   // "tc 099" matches nothing: tell the AI so
   const missingShort = shortIds.filter((s) => !s.rows.length)
     .map((s) => `- "${s.phrase}": no test case or scenario ID ends with the number ${s.number}.`)
-    .concat(numberedMissing.length ? [await numberedNotFound(numberedMissing)] : []);
+    // Only when some sheet is numbered like this: otherwise "2.5" in a longer question
+    // ("which tests wait 2.5 seconds") is a value, not an ID
+    .concat(numberedMissing.some((n) => n.anyNumbered) ? [await numberedNotFound(numberedMissing)] : []);
   onStatus(listOf?.filters
     ? `Found ${listOf.matched} of ${listOf.total} rows with ${listOf.filters}…`
     : listOf

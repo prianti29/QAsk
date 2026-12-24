@@ -175,6 +175,10 @@ async function retrieve(query, wantsList, text = query, own = '') {
   const matched = filters.length
     ? rows.filter((r) => filters.every((f) => f.values.has(layout.value(r, f.role))))
     : rows;
+  // "Why did TC_LG_003 fail?" when it passed: the filter drops the very row the question names.
+  // Send it as well, but not as a match, so the AI can correct the question from the real row.
+  const askedIds = new Set((text.match(layout.idPattern()) || []).map((id) => id.toUpperCase()));
+  const named = rows.filter((r) => askedIds.has(keyOf(r)) && !matched.includes(r));
 
   // Too many rows: send the ones closest to the question (in sheet order), not just the first
   let kept = matched;
@@ -185,10 +189,11 @@ async function retrieve(query, wantsList, text = query, own = '') {
   }
   // Keep search scores where a row was also a top result; add top results from other documents
   const scored = new Map(top.map((c) => [c.id, c]));
-  const sent = kept.map((c) => scored.get(c.id) || c);
+  const withScores = (c) => scored.get(c.id) || c;
+  const sent = kept.map(withScores);
   const extras = top.filter((c) => !sources.includes(c.source));
   return {
-    chunks: [...sent, ...extras],
+    chunks: [...sent, ...named.map(withScores), ...extras],
     // Counts cover ALL rows of the chosen sheets ("18 of 23 passed" survives filtering)
     summaryRows: rows,
     listOf: {
@@ -196,6 +201,7 @@ async function retrieve(query, wantsList, text = query, own = '') {
       total: rows.length,
       matched: matched.length,
       sent: sent.length,
+      named: named.map(keyOf), // sent too, though they don't match the filters
       extras: extras.length,
       filters: filters.length ? describeFilters(filters) : null,
     },

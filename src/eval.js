@@ -12,12 +12,11 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { config } from './config.js';
+import { allCases, evalDir, filesOf } from './eval-cases.js';
 import { complete, isBusyError } from './llm.js';
 import { ask } from './rag.js';
 import { listFiles, withScope } from './vector-store.js';
 
-const evalDir = path.join(config.root, 'eval');
-const allCases = JSON.parse(await fs.readFile(path.join(evalDir, 'questions.json'), 'utf8'));
 // Optional filter: `npm run eval -- negative` (a type) or `npm run eval -- N7 N8` (IDs).
 // A filtered run writes eval/report-<filter>.md, so the full report is kept.
 const filters = process.argv.slice(2).map((a) => a.toLowerCase());
@@ -27,8 +26,6 @@ const cases = filters.length
 if (!cases.length) throw new Error(`No eval cases match: ${filters.join(' ')}`);
 const reportName = filters.length ? `report-${filters.join('-')}.md` : 'report.md';
 
-const OPENCART = ['opencart-login.csv', 'opencart-logout.csv', 'opencart-register.csv', 'opencart-test-scenarios.csv', 'opencart-overview.md'];
-const filesOf = (c) => (c.files === 'all' ? [] : c.files || OPENCART);
 // A limit naming a missing file would be ignored by the search, and the test would mislead
 const indexed = new Set((await listFiles()).flatMap((f) => [f.name, ...(f.sheets || []).map((s) => s.source)]));
 const notIndexed = [...new Set(cases.flatMap(filesOf))].filter((f) => !indexed.has(f));
